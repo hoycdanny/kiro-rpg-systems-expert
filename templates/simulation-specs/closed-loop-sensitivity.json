@@ -1,0 +1,177 @@
+{
+  "_meta": {
+    "template_id": "sim-closed-loop-sensitivity",
+    "template_version": "1.0.0",
+    "display_name": "閉環敏感度分析（RPG獨有，最推薦優先做）",
+    "steering_ref": "verification-policy.md §2.7",
+    "used_by_workflow": "Workflow 8（既有數值健檢）、Workflow 9（模擬交付）",
+    "priority": "本Power最推薦優先做的模擬",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "elasticity_chain_derivation": "HIGH",
+      "exponential_growth_model": "HIGH",
+      "elasticity_threshold_of_2": "MEDIUM",
+      "growth_rate_k": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "k（戰力成長率）不可能從第一原理算出 — 它是掉落速率、步長、擊殺時間的複合結果，必須量測",
+      "player_strategy — 策略假設的偏誤方向必須標明。最佳化玩家的策略會讓 k 偏高，所以模擬得到的 k 是上界",
+      "elasticity 門檻 2 是建議起始值（MEDIUM）"
+    ]
+  },
+
+  "why_this_is_the_most_important_simulation": {
+    "statement": "這是唯一能發現「每個系統單獨看都對、合起來崩壞」的檢查",
+    "why_hand_calculation_fails": "閉環系統的交叉項太多，手算不可能驗完",
+    "steering_ref": "rpg-general.md §2.5, verification-policy.md §2.7"
+  },
+
+  "simulation": {
+    "id": "SIM-RPG-007",
+    "scenario": "closed_loop_sensitivity",
+    "purpose": "擾動單一參數±10%，量測它對最終輸出的影響，驗證誤差放大落在預期範圍",
+    "frozen_params": {
+      "spec_version": "v0.3",
+      "loop_model": "屬性 -> 傷害 -> TTK -> 掉落速率 -> 裝備成長 -> 屬性",
+      "output_metric": "抵達第k階內容所需的小時數",
+      "target_content_tier": 4,
+      "formula": "ratio",
+      "atk": "25*L",
+      "def": "6*L",
+      "hp": "100*L",
+      "k_ratio": "6*L",
+      "attack_interval_s": 1.2,
+      "rarity_ladder_R": 5,
+      "equipment_stat_step_delta": 0.05,
+      "equipment_step_decay_q": 0.9,
+      "damping_mechanisms": ["content_tier_gating", "decreasing_step_size"],
+      "player_strategy": "optimizing",
+      "player_strategy_note": "最佳化玩家的策略會讓 k 偏高，所以本模擬得到的 k 是上界而非典型值"
+    },
+    "sweep": {
+      "perturbed_parameter": [
+        "atk_coefficient",
+        "def_coefficient",
+        "hp_coefficient",
+        "k_ratio_coefficient",
+        "rarity_ladder_R",
+        "equipment_stat_step_delta",
+        "attack_interval_s"
+      ],
+      "perturbation": [-0.1, 0.1]
+    },
+    "outputs": [
+      "elasticity(parameter)",
+      "power_curve_A_of_t",
+      "fitted_k",
+      "doubling_time_hours",
+      "hours_to_reach_content_tier"
+    ],
+    "pass_criteria": [
+      "for every parameter: abs(elasticity) <= 2",
+      "for every parameter: +10% and -10% produce opposite-direction effects of comparable magnitude",
+      "fitted_k implies doubling_time_hours >= 12",
+      "hours_to_reach_content_tier in [30, 50]"
+    ],
+    "known_bias": "閉環模擬需要玩家策略假設（打什麼怪、什麼時候換裝、要不要刷）。策略假設為 optimizing，所以得到的 k 是上界。多原型的處理見 methodology_ref §4",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md"
+  },
+
+  "interpretation": {
+    "elasticity_chain_expectation": {
+      "note": "§2.1 的彈性鏈預期總彈性約等於 1",
+      "chain": [
+        { "step": "e1", "definition": "d ln(dmg) / d ln(atk)", "value": "約 1（傷害對atk近似線性）" },
+        { "step": "e2", "definition": "d ln(killrate) / d ln(dmg)", "value": 1, "note": "TTK = HP/dmg，killrate = 1/TTK" },
+        { "step": "e3", "definition": "d ln(loot/hr) / d ln(killrate)", "value": 1, "note": "掉落隨擊殺次數線性" },
+        { "step": "e4", "definition": "d ln(atk) / d ln(loot)", "value": "約 1（單一裝備階內近似線性）" }
+      ],
+      "total": "約 1",
+      "meaning": "atk 上的 10% 誤差，會變成「下一階裝備到手速度」上的 10% 誤差。誤差不衰減，會傳到下一階再乘一次",
+      "if_measured_much_greater_than_1": "表示存在非預期的放大路徑，要找出來",
+      "steering_ref": "rpg-general.md §2.1"
+    },
+    "compounding_along_the_loop": {
+      "formula": "累積倍率 = (1 + error)^tiers",
+      "example": "1.10^10 = 2.5937",
+      "meaning": "每個裝備階都帶著同方向的 +10% authoring 誤差時，滿階時玩家戰力是預期的 2.59 倍",
+      "why_the_loop_makes_it_worse": "到手速度也快了10%，玩家會比預期更早抵達每一階。難度曲線的錯位是「更強」與「更早」兩者相乘",
+      "steering_ref": "rpg-general.md §2.2"
+    },
+    "exponential_growth_model": {
+      "headline": "掉落加絕對屬性時，戰力對時間是指數而非線性 — 每一段設計看起來都是線性的，合起來是指數的",
+      "derivation": "dA/dt = delta * rate = delta * c * A = k * A  =>  A(t) = A_0 * e^(k*t)",
+      "example_k": { "growth_per_hour": 0.05, "k": 0.04879, "computed": "ln(1.05) = 0.04879 /hr" },
+      "table": [
+        { "hours": 14.2, "power_multiplier": 2.0, "note": "倍增時間 = ln2/k = 0.6931/0.04879" },
+        { "hours": 20, "power_multiplier": 2.65 },
+        { "hours": 40, "power_multiplier": 7.04 },
+        { "hours": 60, "power_multiplier": 18.7 }
+      ],
+      "consequence": "以線性假設 authoring 的內容難度，在40小時處會被7倍戰力輾過",
+      "confidence": "模型推導 HIGH；「每小時+5%」是為說明而設的範例值，實際值必須從自家數據量測（UNVERIFIED）",
+      "steering_ref": "rpg-general.md §2.3"
+    },
+    "nerfs_are_bigger_than_they_look": {
+      "headline": "帳面上的 20% nerf，在40小時處變成 32% 的戰力差距",
+      "computation": {
+        "k_after_nerf": "0.8 * 0.04879 = 0.039032",
+        "at_40h_after": "e^(0.039032 * 40) = e^1.5613 = 4.77",
+        "at_40h_before": 7.04,
+        "ratio": "4.77 / 7.04 = 0.677",
+        "behind_pct": 32.3
+      },
+      "design_rule": "調整幅度要以「時間軸上的累積效果」評估，不能只看單點。時間越長差距越大",
+      "steering_ref": "rpg-general.md §2.4"
+    },
+    "damping_is_good_news": {
+      "condition": "若擬合不出指數行為",
+      "diagnosis": "說明阻尼機制生效，這是好事",
+      "action": "要記錄是哪個機制在生效",
+      "damping_options": [
+        { "id": "area_level_gating", "cost": "需要另一套gating設計" },
+        { "id": "decreasing_step_size", "cost": "後期裝備感覺無感，可能觸發 breakpoint 問題" },
+        { "id": "relative_not_absolute_bonus", "cost": "打破「舊裝備會過時」的正回饋樂趣" },
+        { "id": "content_tier_gating", "cost": "需要明確的通關門檻", "note": "把指數轉成由 authoring 控制的階梯，是最可控的手段" },
+        { "id": "one_hit_floor", "cost": "這是自然發生的飽和，不能當設計手段用，只能當最壞情況的邊界" }
+      ],
+      "practical_requirement": "至少用兩種阻尼機制，且其中一種必須是 gating（前四項任一）。只靠遞減步長會在遞減不夠快時失效，只靠1擊下限等於放棄設計",
+      "confidence": "機制本身 HIGH；「至少兩種」與「其中一種是gating」是設計慣例判斷 MEDIUM",
+      "steering_ref": "rpg-general.md §3.2"
+    },
+    "monotonicity_check": {
+      "requirement": "±10% 的效果方向相反且幅度相近",
+      "if_not": "說明有 clamp 或 breakpoint 在附近，要確認是刻意的",
+      "steering_ref": "verification-policy.md §2.7"
+    }
+  },
+
+  "operation_order_dependency": {
+    "note": "本模擬的結果依賴屬性運算順序 — 同一組加成用不同順序運算會得到不同結果",
+    "example": {
+      "setup": "atk 基礎 100，裝備 +50 flat，詞綴 +50%",
+      "order_a": "(100 + 50) * 1.5 = 225",
+      "order_b": "100 * 1.5 + 50 = 200",
+      "difference_pct": 12.5
+    },
+    "requirement": "運算順序必須在規格中定義一次，全系統遵守，並在 frozen_params 中標明",
+    "standard_order": [
+      "1. base（等級與職業給的基礎值）",
+      "2. + flat 加值（同池內相加）",
+      "3. * (1 + sum(additive_pct))",
+      "4. * product(1 + multiplicative_i)",
+      "5. crit: E[dmg] = dmg * (1 + c*(m-1))",
+      "6. 減傷第一層（def）",
+      "7. 減傷第二層（百分比 reduction）",
+      "8. clamp / floor"
+    ],
+    "steering_ref": "rpg-general.md §4.1"
+  },
+
+  "related_templates": [
+    "templates/damage-formulas/ratio.json",
+    "templates/level-curves/polynomial-p2.json",
+    "templates/loot-tables/geometric-rarity-r5.json",
+    "templates/simulation-specs/multiplayer-scaling.json"
+  ]
+}

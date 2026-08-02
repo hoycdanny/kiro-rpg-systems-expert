@@ -4,6 +4,32 @@ inclusion: auto
 
 # 語言慣例（繁體中文．台灣）
 
+<!-- File Purpose / 本檔案用途: Language conventions (Traditional Chinese, Taiwan) / 繁體中文（台灣）語言慣例，涵蓋術語對照、排版規則、公式與數字的呈現方式、信心等級的標註措辭、以及規格文件不可使用的模糊詞彙。 -->
+
+## English Summary
+
+**Scope**: The wording and presentation conventions for everything this Power produces. The goal is not stylistic uniformity but **making numeric specs unambiguously citable by three parties at once — the engine team, QA, and the simulation scripts**. Terminology drift causes implementation-spec mismatches, and those failures are silent.
+
+**Language selection** (§1): respond in the language the user writes in; default to Traditional Chinese (Taiwan) when undetectable. Simplified Chinese replies are acceptable, but **terminology still follows the Taiwan mapping** so a single spec never carries two vocabularies. Deliverables are written in Chinese with formulas and variable names in English.
+
+**Terminology tables** (§2): general technical terms (Taiwan vs mainland usage), RPG domain terms, and a list of **proper nouns to leave untranslated** — TTK, DPS, EHP, DoT, CC, DR, pity, archetype, build, respec, trap option, mandatory node, snapshot, Little's law, coupon collector, Monte Carlo, buff/debuff, HIGH/MEDIUM/UNVERIFIED, DAG, and the numeric type names. Translating these would break correspondence with the literature and the implementation.
+
+**Typography** (§3): no space between Chinese and Latin/numerals; half-width parentheses for English and numbers; tables preferred over prose for three or more parallel items; **error messages quoted verbatim, never translated**, because users need to search and match on them.
+
+**Formula and number presentation** (§4):
+- **Formulas always go in code blocks**, so the user can copy them out and recompute. This is a core discipline of this Power.
+- Variable names use short English forms (`atk`, `def`, `HP`, `k`, `p`, `T`, `λ`) matching implementation field names.
+- **Every result carries a verification line.** Numbers that cannot be recomputed from the document (simulation or telemetry output) must cite source and version.
+- Thousands separators from four digits; probabilities carried to enough precision (`0.128%`, not `0.1%` — the difference between 1/781 and 1/1000 is 23%); **player-perceptible quantities always converted to time units** ("781 kills" must also say "= 4.34 hours at 20 s each"); expected values always accompanied by quantiles.
+
+**Confidence-level phrasing** (§5): fixed templates for `HIGH` / `MEDIUM` / `UNVERIFIED`. Three rules: do not write `MEDIUM` as if it were `HIGH`; `UNVERIFIED` must come with a calibration method or you have simply handed the problem back; and a given number's level must be consistent within a document — cross-file references point at the original via `` `filename.md` §x.y `` rather than restating.
+
+**Spec-document discipline** (§6): these words **may not appear as acceptance criteria** — 合理 (reasonable), 差不多 (about right), 應該沒問題 (should be fine), 比較平衡 (fairly balanced), 適當 (appropriate), 酌情調整 (adjust as appropriate), 視情況 (depending). They are not mechanically decidable, so they are equivalent to having no criterion at all. The section gives a rewrite table mapping each vague form to a decidable one.
+
+**Out of scope** (§7): code style, player-facing UI copy (`kiro-i18n-expert`), narrative prose (`kiro-narrative-adventure-expert`). The terminology table is not exhaustive — for missing terms, pick the form common in Taiwan's technical community and stay consistent within the document.
+
+---
+
 本指引規範本Power所有產出的用字與呈現方式。目的不是文風統一，而是**讓數值規格可以被引擎團隊、QA、模擬腳本三方無歧義地引用**——術語漂移會造成實作與規格不符，而那類錯誤是靜默的。
 
 ---

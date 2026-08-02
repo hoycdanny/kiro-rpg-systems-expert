@@ -4,6 +4,42 @@ inclusion: auto
 
 # 驗證政策與模擬交接
 
+<!-- File Purpose / 本檔案用途: Verification policy and simulation handoff / 驗證政策與模擬交接規格，定義七項 RPG 專屬模擬情境與各自的統計量與通過標準、交付格式、RPG 模擬特有的不可信條件、來源層級、以及會過期的斷言清單。 -->
+
+## English Summary
+
+**Scope**: Two responsibilities. **(A)** Turning RPG systems into simulation specs `balance-tester` can execute directly (§1–§4). **(B)** Defining this Power's source hierarchy and its list of expiring claims (§5–§6).
+
+**Division of labour (important)**: general simulation methodology — tick granularity, run length, player archetypes, RNG stream separation, seed management, common random numbers, sample size derivation, convergence checks, output formats, script skeletons, common modelling errors — **all lives in `kiro-economy-balancing-expert`'s `simulation-methodology.md`** and is deliberately not duplicated here. This file covers only the RPG-specific part: **what to simulate, which statistic to read, what counts as passing, and the RPG-specific conditions that make results untrustworthy.** Hand both files to `balance-tester` together.
+
+**What simulation can and cannot answer** (§1): it can answer "what numeric consequences does the system produce" (TTK drift, drop-time tails, trap/mandatory nodes, single-best-class, whether players are overpowered at hour 40). It **cannot** answer "how will players feel" (is 8 hits fun, is 4.3 hours punishing, will players skip side quests). That boundary must be stated to the user so simulation output is not mistaken for a quality guarantee.
+
+**Seven RPG-specific simulation scenarios** (§2), each with inputs, statistics, pass criteria and its own particular trap:
+
+| § | Scenario | Note |
+|---|---|---|
+| 2.1 | Same-level TTK and scale invariance | **Mandatory, highest priority.** A monotonic trend in `N(L)` is a *structural* fault, not a tuning issue |
+| 2.2 | Cross-level matrix | Must be run at several base levels, since the same absolute gap is worth far more at low level |
+| 2.3 | Drop-time distribution | Includes a **self-verification mechanism** (see below) |
+| 2.4 | Build search: trap/mandatory | Requires a designer-supplied archetype list |
+| 2.5 | Status concurrency | Measured concurrency far above `λT` indicates an implementation bug, not imbalance |
+| 2.6 | Class × content matrix | Requires designer-supplied content composition weights |
+| 2.7 | **Closed-loop sensitivity** | **Most recommended to do first** — the only check that catches "every system looks fine alone, broken together" |
+
+**The self-verification mechanism** (§2.3): under a pure geometric distribution, `median/mean ≈ 0.693`, `P90/mean ≈ 2.303`, `P99/mean ≈ 4.605`. If simulated ratios deviate noticeably, **suspect the simulation or the drop implementation before interpreting the result**. Legitimate causes of deviation are only pity, ramping probability, or non-independent drops. If none apply, it is a bug.
+
+**Handoff format** (§3): a YAML block with `id`, `scenario`, `purpose`, `frozen_params` (including `spec_version`), `sweep`, `outputs`, `pass_criteria`, `known_bias`, `methodology_ref`. Three delivery rules: **`pass_criteria` must be mechanically decidable** ("N in [6.4, 10.0]", never "N should be reasonable"); **`known_bias` is mandatory**; and **`frozen_params` must carry a `spec_version`**, or results cannot be judged still-valid after a design change.
+
+**RPG-specific untrustworthiness conditions** (§4), each with its bias *direction*, because a bias of known direction is still usable as a bound: perfect play overestimates DPS; no positioning overestimates melee; substituting expected values for equipment deletes the entire tail (invalidating drop conclusions); fixed enemy behaviour overstates clear rates; combats shorter than `2T` measure below steady state; greedy build search overestimates direct stat nodes; and closed-loop simulation with an optimising farming strategy makes `k` an **upper bound** rather than a typical value.
+
+**Source hierarchy** (§5), highest first: self-derivable mathematics (the user can recompute and refute it) > measurements of the actual implementation (valid for this project, **not extrapolable**) > engine/platform official docs (dated) > published design literature and GDC talks > community speculation and wiki-reverse-engineered numbers (**not usable as the basis for a claim**). Two rules: math beats convention, and measurement beats speculation but does not generalise.
+
+**Expiring claims** (§6): a table of every `UNVERIFIED`/`MEDIUM` claim in this Power, why it expires, and how to calibrate it. **Checked date: 2026-08-02.** Includes the 15/15/70 population ratio, typical TTK ranges, target playtimes, the ~60% activity coefficient, acceptable class gaps, DR window length, drop-wait tolerance, `R = 5`, curve exponents, `θ`/`φ` thresholds, and per-engine numeric precision. **What does not expire**: everything marked `HIGH` — geometric distribution properties, the three damage formulas' algebra and extreme values, EHP derivations, Little's law, coupon collector, series closed forms, combinatorics, IEEE-754 and integer ranges.
+
+**Limits** (§7): this file produces specs, not scripts; it does not duplicate general methodology; it cannot verify any experiential conclusion; and §2.4/§2.6 **cannot run at all** without designer-supplied archetypes and content weights. The specific numeric bands in the pass criteria are `MEDIUM` starting points — the *structure* of the criteria is the `HIGH` part.
+
+---
+
 本指引有兩個職責：**(A)** 把RPG系統轉成`balance-tester`可直接照做的模擬規格（§1–§4）；**(B)** 定義本Power的來源層級與會過期的斷言清單（§5–§6）。
 
 **分工聲明（重要）**：通用模擬方法論——tick粒度、模擬時長、玩家原型、RNG stream分流、種子管理、共同隨機數（CRN）、樣本量推導、收斂判斷、統計量輸出格式、腳本骨架、常見建模錯誤——**全部在`kiro-economy-balancing-expert`的`simulation-methodology.md`**，本指引不重複。本指引只寫RPG專屬的部分：**模擬什麼、看哪個統計量、什麼標準算通過、以及RPG模擬特有的不可信條件。**

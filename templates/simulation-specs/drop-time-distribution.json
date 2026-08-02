@@ -1,0 +1,138 @@
+{
+  "_meta": {
+    "template_id": "sim-drop-time-distribution",
+    "template_version": "1.0.0",
+    "display_name": "掉落取得時間分布（含模擬自我驗證機制）",
+    "steering_ref": "verification-policy.md §2.3",
+    "used_by_workflow": "Workflow 9：產出模擬規格交付 balance-tester",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "self_check_ratios": "HIGH",
+      "must_sample_not_use_expectation": "HIGH",
+      "acceptable_p90_wait": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "pass_criteria 的 P90 上限（可接受的等待上限）是產品決策；玩家忍受度屬 UNVERIFIED",
+      "target_mean_hours — 由目標取得時間決定"
+    ]
+  },
+
+  "simulation": {
+    "id": "SIM-RPG-003",
+    "scenario": "drop_time_distribution",
+    "purpose": "量測目標物品的取得時間分布與尾端，並用比值自我驗證模擬正確性",
+    "frozen_params": {
+      "spec_version": "v0.3",
+      "rarity_ladder_R": 5,
+      "tier_count": 5,
+      "target_tier": "Legendary",
+      "tier_probability": 0.00128041,
+      "items_per_tier": 20,
+      "specific_item_probability": 0.0000640205,
+      "seconds_per_kill": 20,
+      "rolls_per_kill": 1,
+      "pity_mode": "hard",
+      "pity_K": 230,
+      "compensate_base_rate": true
+    },
+    "sweep": {
+      "target_granularity": ["tier", "specific_item"],
+      "pity_mode": ["none", "hard", "soft"]
+    },
+    "outputs": [
+      "mean_hours",
+      "median_hours",
+      "p90_hours",
+      "p99_hours",
+      "p999_hours",
+      "share_over_3x_mean",
+      "share_over_5x_mean",
+      "median_over_mean",
+      "p90_over_mean",
+      "p99_over_mean"
+    ],
+    "pass_criteria": [
+      "mean_hours for target_tier in [4.0, 5.0]",
+      "p90_hours for target_tier <= 12.0",
+      "with pity_mode = none: median_over_mean in [0.66, 0.73]",
+      "with pity_mode = none: p90_over_mean in [2.20, 2.40]",
+      "with pity_mode = none: p99_over_mean in [4.40, 4.80]",
+      "with pity_mode = hard: p90_hours <= pity_K * seconds_per_kill / 3600"
+    ],
+    "known_bias": "必須真的抽樣。若用期望值代入則刪掉整條長尾，掉落結論無效",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md"
+  },
+
+  "report_in_time_units": {
+    "requirement": "以時間單位（小時）報告，不是次數",
+    "why": "「781次擊殺」對使用者沒有意義，「4.34小時」才有",
+    "steering_ref": "loot-and-rarity.md §2.3"
+  },
+
+  "self_verification_mechanism": {
+    "headline": "本模擬附帶一個自我驗證機制",
+    "pure_geometric_ratios": {
+      "median_over_mean": 0.693,
+      "p90_over_mean": 2.303,
+      "p99_over_mean": 4.605
+    },
+    "rule": "若模擬輸出的比值明顯偏離這三個值，先懷疑模擬或掉落實作有問題，而不是先解讀結果",
+    "legitimate_deviations": [
+      "有保底機制（比值會下降）",
+      "有漸增機率",
+      "掉落非獨立（智慧掉落）"
+    ],
+    "if_none_apply": "那是 bug",
+    "steering_ref": "verification-policy.md §2.3"
+  },
+
+  "most_common_trap": {
+    "id": "expectation_substitution",
+    "description": "用期望值代入而非抽樣",
+    "why_fatal": "用期望值等於刪掉整條長尾，而長尾就是要驗證的東西",
+    "steering_ref": "loot-and-rarity.md §7"
+  },
+
+  "expected_result_if_correct": {
+    "note": "以 frozen_params 手算的預期值（無保底情況）",
+    "tier_level": {
+      "p": 0.00128041,
+      "mean_kills": 781,
+      "mean_hours": 4.34,
+      "median_hours": 3.01,
+      "p90_hours": 10.0,
+      "p99_hours": 20.0
+    },
+    "specific_item_level": {
+      "p": 0.0000640205,
+      "mean_kills": 15625,
+      "mean_hours": 86.8,
+      "p90_hours": 200,
+      "p99_hours": 400,
+      "note": "設計者看到的是 4.3 小時，玩家體驗到的是 86.8 小時。任何巢狀掉落表都必須報告這一層"
+    },
+    "with_pity_K_230_at_p_0_01_reference": {
+      "note": "loot-and-rarity.md §5.1 的參照表（p=1%，非本 frozen_params）",
+      "tail_probability": 0.0991,
+      "expected_kills": 90.09,
+      "expected_reduction_pct": 9.91,
+      "clean_result": "保底的代價恰好等於它切掉的尾端機率"
+    }
+  },
+
+  "when_simulation_is_actually_needed": {
+    "note": "掉落是最適合手算的部分（幾何分布有封閉式），大部分掉落問題不需要模擬",
+    "only_three_cases": [
+      "漸增保底（soft pity）— 無封閉式",
+      "多個掉落來源 ＋ 轉換貨幣 ＋ 定向機制交互 — 組合太多",
+      "掉落速率回饋到戰力再回饋到掉落速率 — 這是真正需要模擬的部分，見 closed-loop-sensitivity.json"
+    ],
+    "steering_ref": "loot-and-rarity.md §7"
+  },
+
+  "related_templates": [
+    "templates/loot-tables/geometric-rarity-r5.json",
+    "templates/loot-tables/pity-protected.json",
+    "templates/loot-tables/set-collection.json"
+  ]
+}

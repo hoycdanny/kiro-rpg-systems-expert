@@ -4,6 +4,27 @@ inclusion: auto
 
 # 屬性與等級曲線
 
+<!-- File Purpose / 本檔案用途: Stats and level/XP curves / 屬性與曲線設計指引，涵蓋衍生圖必須是 DAG、等級與 XP 曲線的封閉式解與目標時長反推、乘算屬性的組合爆炸、擊殺次數的階梯函數行為與整數／浮點精度限制。 -->
+
+## English Summary
+
+**Scope**: The "stats" and "growth" ends of the closed loop — how to partition stats, how to write derived relationships, how to reverse-derive level and XP curves from target playtime, how stat bonuses stack, and when numeric type precision starts constraining design.
+
+**Key results** (`HIGH` unless noted):
+- **The derived-stat graph must be a DAG** (§2.3). If `atk` boosts `crit` and `crit` boosts `atk`, solving gives `atk = (a + k₁c)/(1 − k₁k₂)`, which tends to infinity as `k₁k₂ → 1` and goes negative beyond it. **Single-point testing cannot detect this** — it tests fine at `k₁k₂ = 0.5` and explodes when a player pushes it to 0.95. This is an immediate red flag.
+- **The real observable is "kills per level", not the XP requirement curve** (§3.2). With `xp_required ∝ n²` and `xp_per_kill ∝ n`, grind rises linearly with level. Flat grind requires both to grow at the same order — an explicit design decision, not a detail to leave alone.
+- **Playtime reverse-derivation** (§3.3): `a/c = T / (t · N(N+1)/2)`. Worked both directions. Three premises must be checked with it: `t` must come from the damage formula (not guessed), the formula assumes 100% combat time so an activity coefficient is required (`UNVERIFIED`, must be measured), and it estimates the main-path only.
+- **The same "+10 levels" is worth completely different amounts at different levels** (§3.4). Under `atk = 25L`, L10→L20 is +100% but L50→L60 is only +20%. This is a property of the curve, not the damage formula — changing formulas does not help. Consequences: level gates work early and fail late; PvP brackets need relative ranges; consistent over-levelling penalties need a level-difference correction layer.
+- **Additive pools self-dilute** (§4.1) — the nth `+10%` contributes `10/(100+10(n−1))%`. Usually good (budgetable), but must be explained to players.
+- **Independent multiplicative layers combinatorially explode** (§4.2) — six independent `+50%` is `1.5^6 = 11.39x`. Beyond three or four such layers, hand budgeting is impossible.
+- **Stat growth is a step function** (§4.3). `dmg 100 → 109` against `HP 1000` leaves `N = 10` unchanged; `+11.2%` is needed to reach 9. So growth step size and content HP must be set together.
+- **Crit chance and crit damage cannot be priced independently** (§4.4). They are mutual multipliers, so the exchange rate moves with the build. Pricing must target a stated build range. `c = 1.0` makes crit chance a completely dead stat.
+- **Numeric precision** (§5): `int32` = 2,147,483,647; `float32` exact integers only to `2²⁴ = 16,777,216` (above that, damage numbers skip values). Intermediate products overflow earlier than results. Long-running accumulators must be `int64` — floats accumulate order-dependent, non-reproducible error.
+
+**Confidence**: all derivations `HIGH`. Curve exponent choices (`p=2`, `r ∈ [1.05, 1.15]`) are `MEDIUM`. The activity coefficient and typical playtimes per genre are `UNVERIFIED`.
+
+---
+
 本指引處理閉環的「屬性」與「成長」兩端：屬性怎麼切、衍生關係怎麼寫、等級與XP曲線怎麼從目標遊玩時長反推、屬性加成怎麼疊、以及數值型別精度何時會回頭限制設計。
 
 傷害公式對曲線的約束（尺度不變性條件）見`damage-formulas.md` §5；曲線在閉環中造成的指數放大見`rpg-general.md` §2.3。

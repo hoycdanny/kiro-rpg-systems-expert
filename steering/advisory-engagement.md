@@ -4,6 +4,27 @@ inclusion: auto
 
 # 顧問參與流程指引
 
+<!-- File Purpose / 本檔案用途: Advisory engagement process — the entry-point steering file / 顧問參與流程指引，涵蓋必問前提與各自為何會改變答案、四階段參與流程、紅旗清單、以及與其他 Power 的責任邊界。任何 RPG 系統設計任務先讀這一份。 -->
+
+## English Summary
+
+**Scope**: The entry point for this Power. Other files answer "how is this system's math computed"; this one answers "what must be asked before answering, how to give advice, and what to hand off to someone else."
+
+**Read this first for every RPG systems task.** In particular when the request is unscoped ("how do I start an RPG", "are these numbers reasonable", "design a combat system for me").
+
+**Key content**:
+- **Four mandatory premises** (§1) — online/offline, target playtime, whether random equipment drops exist, single-character/party. Each entry states *why it changes the answer*, so the intake is not a pointless questionnaire. "Whether drops exist" alone decides if the design sits inside a self-amplifying feedback loop.
+- **Seven should-ask premises** (§2) — level cap, respec policy, PvP, F2P economy, numeric types, seasons, development stage. Development stage matters most: recommending "change the damage formula" to a shipped project is usually not actionable.
+- **Nine red flags** (§0.3) — raised proactively even if unasked. Two are *immediate* red flags because the system produces meaningless output rather than merely being unbalanced: **defence-reduction debuffs without a lower bound** (negative damage, i.e. healing the target) and **cycles in the derived-stat graph** (linear input, unbounded output).
+- **Four-phase flow** (§4) — Intake, Model, Derive, Hand off. The Model phase follows the closed-loop order from `rpg-general.md` §3.1, not the order in which the user happened to ask.
+- **Responsibility boundaries** (§5) — a table mapping out-of-scope questions to the correct Power (usability, engine teams, economy, netcode, narrative, compliance, `balance-tester`).
+
+**Three non-negotiable principles**: confirm whether the closed loop exists; expected value is not experience (give distributions); separate math from convention from "needs real players".
+
+**Confidence**: the process structure is `HIGH`; specific thresholds are deferred to the domain files.
+
+---
+
 本指引是本Power的入口。其他指引回答「這個系統的數學怎麼算」；本指引回答「該問什麼才能正確回答、怎麼給建議、什麼該轉給別人」。任何RPG系統設計任務先讀這一份。
 
 ---

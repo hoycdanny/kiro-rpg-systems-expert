@@ -1,0 +1,215 @@
+{
+  "_meta": {
+    "template_id": "damage-formula-ratio",
+    "template_version": "1.0.0",
+    "display_name": "比例傷害公式（Ratio / Division）",
+    "steering_ref": "damage-formulas.md §2",
+    "used_by_workflow": "Workflow 2：傷害公式選型與參數反推",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "formula_and_algebra": "HIGH",
+      "ehp_linearity": "HIGH",
+      "constant_k_failure_table": "HIGH",
+      "def_floor_derivation": "HIGH",
+      "suitability_recommendation": "MEDIUM"
+    },
+    "calibration_required": [
+      "target_kill_count.N — 由自家playtest決定（UNVERIFIED）",
+      "attack_interval_s — 由戰鬥節奏決定",
+      "def_floor_policy.m_max — 最大傷害放大倍率是設計選擇"
+    ]
+  },
+
+  "formula": "dmg = atk * k/(k + def)",
+  "reduction_multiplier": "m = k/(k + def)，恆在 (0, 1]（def >= 0 時）",
+
+  "what_k_means": {
+    "statement": "k 就是「讓傷害減半所需的 def 值」",
+    "derivation": "def = k 時 m = k/(k+k) = 0.5",
+    "how_to_pick_k": "先決定你希望在哪個等級／哪種敵人身上達到50%減傷，k 就等於那個 def。這是選 k 的唯一正確思路",
+    "steering_ref": "damage-formulas.md §2.1"
+  },
+
+  "why_choose_this": [
+    "EHP 對 def 線性 -> 多來源疊加天然可審計（def 直接相加）",
+    "傷害不會歸零、不需要 floor",
+    "屬性預算可以用「def 點數」為單位分配，邊際值恆定不爆炸",
+    "等級區間寬（>30級）或減傷來源多（>3）時的建議預設"
+  ],
+
+  "cost_of_choosing_this": [
+    "k 必須隨等級成長 — 多一條要維護的曲線",
+    "傷害數字對玩家較不直觀（「+100防禦」的效果要看 k）"
+  ],
+
+  "scale_invariance_condition": {
+    "requirement": "k 必須與 def 同階成長（k 正比於 def）",
+    "derivation": "m 不變 <=> def/k 不變 <=> k 正比於 def。若 def = beta * L^q，則 k 必須正比於 L^q（同一函數形式）",
+    "implementation": "把 k 寫成等級的函數（k = beta * L），或以「同級敵人的 def」為基準",
+    "if_violated": "TTK隨等級單向漂移，見 constant_k_failure_table",
+    "steering_ref": "damage-formulas.md §2.4"
+  },
+
+  "parameters": {
+    "level_scaling": {
+      "atk_player": "25 * L",
+      "def_target": "6 * L",
+      "hp_target": "100 * L",
+      "k": "6 * L",
+      "note": "k = 6L 與 def = 6L 同階，故 m 恆為 0.5，尺度不變"
+    },
+    "hp_over_atk_ratio": {
+      "value": 4,
+      "derivation": "100L / 25L = 4",
+      "meaning": "N_min = 4。防禦只能把 N 從 4 往上推"
+    },
+    "target_kill_count": { "N": 8 },
+    "attack_interval_s": 1.2,
+    "def_floor_policy": {
+      "m_max": 2.0,
+      "formula": "def_floor = -k * (1 - 1/m_max)",
+      "resolved": "def_floor = -0.5 * k",
+      "note": "沒有下界就會出現負傷害（等於治療目標）。這是必填欄位，不是選項"
+    }
+  },
+
+  "derivation": {
+    "feasibility_check_first": {
+      "formula": "N_min = HP / atk",
+      "computed": "100L / 25L = 4",
+      "conclusion": "N_min = 4 <= N_target = 8，目標可達"
+    },
+    "solve_for_k": {
+      "formula": "k = def / (N * atk / HP - 1)，需 N > HP/atk",
+      "computed_at_L50": "N*atk/HP = 8 * 1250 / 5000 = 2  ->  k = 300 / (2 - 1) = 300",
+      "note": "L50 時 def = 6*50 = 300，故 k = 300 = 6*50，確認 k = 6L"
+    },
+    "verify_at_multiple_levels": [
+      { "L": 1, "atk": 25, "def": 6, "k": 6, "m": 0.5, "dmg": 12.5, "hp": 100, "N": 8 },
+      { "L": 10, "atk": 250, "def": 60, "k": 60, "m": 0.5, "dmg": 125, "hp": 1000, "N": 8 },
+      { "L": 25, "atk": 625, "def": 150, "k": 150, "m": 0.5, "dmg": 312.5, "hp": 2500, "N": 8 },
+      { "L": 50, "atk": 1250, "def": 300, "k": 300, "m": 0.5, "dmg": 625, "hp": 5000, "N": 8 }
+    ],
+    "conclusion": "N = 8 在所有等級相同 -> 尺度不變條件成立"
+  },
+
+  "constant_k_failure_table": {
+    "note": "這是 ratio 公式唯一但極常見的錯誤。不管你在哪一級調校常數 k，另一端都會漂移",
+    "setup": "atk = 25L, def = 6L, HP = 100L, 目標 N = 8",
+    "rows": [
+      {
+        "k_definition": "k = 6（在 L1 調校）",
+        "L1_m": 0.5,
+        "L1_N": 8,
+        "L50_m": 0.0196,
+        "L50_N": 204,
+        "consequence": "後期TTK膨脹25.5倍"
+      },
+      {
+        "k_definition": "k = 300（在 L50 調校）",
+        "L1_m": 0.98,
+        "L1_N": 4.1,
+        "L50_m": 0.5,
+        "L50_N": 8,
+        "consequence": "前期防禦幾乎無效，TTK只有預期的51%"
+      },
+      {
+        "k_definition": "k = 6L（與 def 同階）",
+        "L1_m": 0.5,
+        "L1_N": 8,
+        "L50_m": 0.5,
+        "L50_N": 8,
+        "consequence": "尺度不變 — 正確"
+      }
+    ],
+    "verification_hint": "L50 且 k=6 時：m = 6/(6+300) = 0.019608，dmg = 1250 * 0.019608 = 24.51，N = 5000/24.51 = 204.0",
+    "steering_ref": "damage-formulas.md §2.4"
+  },
+
+  "ehp": {
+    "formula": "EHP = HP * (1 + def/k)",
+    "marginal_ehp_per_def_point": "HP/k，恆定",
+    "shape": "線性 — 這是 ratio 公式的核心優點",
+    "why_it_matters": "減傷倍率 m 有漸近上限（看起來是遞減報酬），但生存力是線性成長的。多數人只看 m 就誤判 ratio 有遞減報酬",
+    "example_at_L50": "EHP = 5000 * (1 + 300/300) = 10000（2.0倍）",
+    "steering_ref": "damage-formulas.md §2.2"
+  },
+
+  "kill_count": {
+    "formula": "N = (HP/atk) * (1 + def/k)",
+    "shape": "對 def 線性",
+    "degenerate_case": "def = 0 時退化為下限 HP/atk"
+  },
+
+  "elasticity": {
+    "atk": { "value": 1.0, "meaning": "攻擊 +20% 換來傷害 +20%。1:1 傳遞，可預測" },
+    "def": { "formula": "e_def = -def/(k + def)", "meaning": "只看 def/k 的比值，不像減法會隨絕對值漂移" }
+  },
+
+  "extreme_value_behaviour": {
+    "def_gte_atk": {
+      "raw_result": "不適用 — ratio 公式的 def 與 atk 不直接相減",
+      "note": "傷害恆 > 0，不需要 floor。這是 ratio 相對減法的優點"
+    },
+    "def_negative": {
+      "raw_result": "傷害放大。def = -k 時除以零；def < -k 時傷害為負（等於治療目標）",
+      "required_action": "必須設 def_floor。見 def_floor_derivation",
+      "severity": "立即紅旗 — 這是可實際觸發的崩壞，不是理論問題（多個減防來源疊加即可）"
+    },
+    "reduction_100pct": {
+      "raw_result": "m 恆 > 0，無法達到100%減傷",
+      "note": "需要免疫時做成明確的狀態，不要從屬性堆出來（status-effects.md §4.3）"
+    },
+    "overflow": {
+      "risk": "atk * k 的中間值可能溢位",
+      "required_action": "指定運算順序與中間型別"
+    }
+  },
+
+  "def_floor_derivation": {
+    "note": "正確的作法是先決定最大放大倍率 m_max，再反推 def 下界",
+    "formula": "def_floor = -k * (1 - 1/m_max)",
+    "table": [
+      { "m_max": 2.0, "def_floor": "-0.5 * k", "at_k_300": -150 },
+      { "m_max": 5.0, "def_floor": "-0.8 * k", "at_k_300": -240 }
+    ],
+    "verification": "m = k/(k + def_floor) = k/(k/m_max) = m_max",
+    "failure_examples_without_floor": [
+      { "k": 300, "def": -150, "m": 2.0, "result": "傷害翻倍（合理，可作為設計）" },
+      { "k": 300, "def": -300, "m": "除以零", "result": "崩潰或 Inf" },
+      { "k": 300, "def": -400, "m": -3.0, "result": "傷害 = -3 * atk -> 治療目標 3 倍攻擊力" }
+    ],
+    "steering_ref": "damage-formulas.md §2.5"
+  },
+
+  "converting_percentage_reduction_to_def_points": {
+    "note": "把百分比減傷折算成 def 點數，可以讓多來源疊加從指數變成線性且可審計",
+    "formula": "想讓單一來源提供 EHP x (1+x) -> def = x * k",
+    "example": "「+20%減傷」-> EHP x1.25 -> def = 0.25 * k",
+    "ui_note": "若要對玩家顯示「傷害減免」，可在UI層由 def 反算顯示 1 - m，計算層仍走單一 ratio",
+    "steering_ref": "damage-formulas.md §3.4"
+  },
+
+  "penetration": {
+    "formula": "def_eff = max(def_floor, def * (1 - pen_pct) - pen_flat)",
+    "note": "ratio 公式下百分比穿透可審計且線性",
+    "example": "def=300, k=300（EHP 2.0x）；50%穿透 -> def=150 -> EHP 1.5x -> 傷害 x1.333",
+    "required": "穿透必須套用 def_floor，否則它就是把 def 壓成負值的來源",
+    "steering_ref": "damage-formulas.md §6.1"
+  },
+
+  "crit_integration": {
+    "formula": "E[dmg] = dmg * (1 + c * (m_crit - 1))",
+    "must_specify": "暴擊套用在減傷前或減傷後",
+    "steering_ref": "stat-and-level-curves.md §4.4"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/same-level-ttk.json",
+
+  "red_flags_to_check": [
+    "k 寫成常數 -> TTK隨等級漂移（§2.4）— 這是本公式最常見的錯誤",
+    "def_floor 未設定 -> 負傷害（§2.5）— 立即紅旗",
+    "穿透未套用 def_floor（§6.1）",
+    "外加了百分比減傷層 -> 疊加變成指數，建議折算成 def 點數（§3.4）"
+  ]
+}

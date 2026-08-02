@@ -1,0 +1,127 @@
+{
+  "_meta": {
+    "template_id": "loot-pity-protected",
+    "template_version": "1.0.0",
+    "display_name": "保底與抗霉機制（Pity / Bad-Luck Protection）",
+    "steering_ref": "loot-and-rarity.md §5",
+    "used_by_workflow": "Workflow 4：掉落表與稀有度階梯設計",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "hard_pity_closed_form": "HIGH",
+      "pity_cost_equals_tail_probability": "HIGH",
+      "soft_pity_has_no_closed_form": "HIGH",
+      "which_K_to_pick": "MEDIUM"
+    },
+    "calibration_required": [
+      "pity_K — 建議設在 P90，但可接受的等待上限是產品決策",
+      "base_drop_rate_p — 由目標取得時間反推",
+      "soft_pity.slope_s — 無封閉式，必須用模擬校準"
+    ]
+  },
+
+  "headline": {
+    "statement": "保底幾乎是免費的。把最糟的10%玩家體驗切掉，代價只是10%的有效掉率 — 而且可以補償回來",
+    "conclusion": "沒有保底通常不是取捨，是漏做",
+    "steering_ref": "loot-and-rarity.md §5.2"
+  },
+
+  "hard_pity": {
+    "mechanism": "在第 K 次擊殺若尚未取得則保證取得",
+    "expected_kills_formula": "E[X | 保底K] = sum over n=0..K-1 of (1-p)^n = (1 - (1-p)^K) / p",
+    "derivation_note": "這是等比和，可自行驗算",
+    "table": {
+      "base_p": 0.01,
+      "ln_one_minus_p": -0.0100503,
+      "rows": [
+        { "K": null, "tail_probability": null, "quantile_label": "無保底", "expected_kills": 100.0, "expected_reduction_pct": null },
+        { "K": 459, "tail_probability": 0.00992, "quantile_label": "P99", "expected_kills": 99.01, "expected_reduction_pct": 0.99 },
+        { "K": 300, "tail_probability": 0.04904, "quantile_label": "約P95", "expected_kills": 95.1, "expected_reduction_pct": 4.9 },
+        { "K": 230, "tail_probability": 0.0991, "quantile_label": "P90", "expected_kills": 90.09, "expected_reduction_pct": 9.91 },
+        { "K": 200, "tail_probability": 0.13397, "quantile_label": "約P87", "expected_kills": 86.6, "expected_reduction_pct": 13.4 },
+        { "K": 100, "tail_probability": 0.36603, "quantile_label": "約P63", "expected_kills": 63.4, "expected_reduction_pct": 36.6 }
+      ]
+    },
+    "the_clean_result": {
+      "derivation": "E降低量 = 1/p - (1-(1-p)^K)/p = (1-p)^K / p；相對降幅 = (1-p)^K = P(X > K)",
+      "rule": "保底的代價恰好等於它切掉的尾端機率",
+      "restated": "把保底設在 Pq 分位 -> 期望掉落速率上升 (1-q) 的比例",
+      "examples": [
+        { "pity_at": "P90", "effective_rate_change": "上升約10%（1% -> 1.11%）" },
+        { "pity_at": "P99", "effective_rate_change": "上升約1%" }
+      ],
+      "verification_hint": "比對 table 的 tail_probability 與 expected_reduction_pct 兩欄，逐列相等"
+    },
+    "compensation": {
+      "goal": "維持原本的有效掉率",
+      "formula": "p_compensated = p * (1 - (1-p)^K)",
+      "example_at_K_230": "0.01 * (1 - 0.0991) = 0.009009",
+      "note": "補償後期望次數回到 1/p = 100，但尾端已被截斷在 K = 230"
+    }
+  },
+
+  "soft_pity": {
+    "mechanism": "漸增保底 — 機率隨未取得次數上升",
+    "formula": "p_n = p_0 + s * max(0, n - n_0)",
+    "natural_hard_pity_point": "在 n = n_0 + (1 - p_0)/s 處 p_n >= 1，即自然形成硬保底",
+    "advantage": "尾端逐漸收緊而非突然截斷，玩家感受較平滑",
+    "cost": "期望值沒有封閉式，必須用模擬算",
+    "handoff": "templates/simulation-specs/drop-time-distribution.json",
+    "parameters": {
+      "p_0": 0.01,
+      "n_0": 150,
+      "s": 0.005,
+      "computed_natural_pity_at": "150 + (1 - 0.01)/0.005 = 150 + 198 = 348"
+    },
+    "steering_ref": "loot-and-rarity.md §5.4"
+  },
+
+  "duplicate_conversion": {
+    "mechanism": "重複掉落轉換成指定物品的碎片（D 個碎片換一件指定物品）",
+    "guarantee": "取得指定物品的上界 = D * (1/p_tier) 次擊殺（確定），而非幾何分布的無界尾端",
+    "why_it_matters": "同時解決巢狀表的除法陷阱 — 玩家不必抽到「那一件」，累積該階任意物品即可",
+    "cost": "「開箱驚喜」被削弱，且要維護一套兌換貨幣",
+    "parameters": {
+      "shards_per_targeted_item": 8,
+      "p_tier": 0.00128041,
+      "computed_upper_bound_kills": "8 * 781 = 6248",
+      "computed_upper_bound_hours": "6248 * 20 s = 124,960 s = 34.7 h",
+      "compare_without_conversion": "特定物品期望 86.8 h、P90 200 h、P99 400 h",
+      "note": "34.7 h 是確定上界，不是期望值。期望值會低於它"
+    },
+    "steering_ref": "loot-and-rarity.md §5.3, §3.3"
+  },
+
+  "parameters": {
+    "base_drop_rate_p": 0.01,
+    "seconds_per_kill": 20,
+    "pity_mode": "hard",
+    "pity_K": 230,
+    "pity_K_rationale": "設在 P90 — 切掉最糟10%的體驗，代價是有效掉率上升約10%，可用 compensation 補償",
+    "compensate_base_rate": true,
+    "counter_visibility": {
+      "player_visible": true,
+      "note": "客服／營運必須能查單一玩家的實際擊殺數，否則無法區分「運氣差」與「真的有bug」（§2.2）"
+    },
+    "counter_scope": "per-player-per-item",
+    "counter_persistence": "永久（不因下線／賽季重置，除非刻意設計）"
+  },
+
+  "verification_self_check": {
+    "note": "純幾何分布（無保底、iid）下的比值可用來驗證模擬本身是否正確",
+    "expected_ratios": { "median_over_mean": 0.693, "p90_over_mean": 2.303, "p99_over_mean": 4.605 },
+    "rule": "若模擬輸出的比值明顯偏離這三個值，先懷疑模擬或掉落實作有問題，而不是先解讀結果",
+    "legitimate_deviations": ["有保底機制（比值會下降）", "有漸增機率", "掉落非獨立（智慧掉落）"],
+    "if_none_apply": "那是 bug",
+    "steering_ref": "verification-policy.md §2.3"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/drop-time-distribution.json",
+
+  "red_flags_to_check": [
+    "無保底且內容硬性要求某件掉落物（§4.2）",
+    "保底計數器對玩家不可見或營運查不到（§2.2）",
+    "採 soft pity 但用封閉式估期望值 — 沒有封閉式，必須模擬（§5.4）",
+    "保底補償後未重新驗證分位數",
+    "保底計數器會被重置但規格未寫明"
+  ]
+}

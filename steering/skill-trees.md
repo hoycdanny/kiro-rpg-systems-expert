@@ -4,6 +4,34 @@ inclusion: auto
 
 # 技能樹
 
+<!-- File Purpose / 本檔案用途: Skill tree structure and node health / 技能樹結構與節點健康度指引，提供 trap option 與 mandatory node 的量化判定、決策空間的實際計算、解鎖節奏與 respec 成本對判定門檻的影響。 -->
+
+## English Summary
+
+**Scope**: Skill/talent tree **structure and node health** — tree-type tradeoffs, unlock pacing, and the two quantitative judgements that matter most: **trap options** (nodes you regret picking) and **mandatory nodes** (compulsory abilities disguised as choices).
+
+Skill trees are the *last* step in the design order, because they are a multiplier layer on top of existing stats and damage. While the base is still moving, tree balance cannot be verified.
+
+**Tree types and hand-balanceability** (§1): linear chains and layered/branch-gated trees can be balanced by hand (with arithmetic). Flat point lists need sampling. **Web/lattice trees cannot be hand-balanced at all** — a 40-node/20-point list already has `C(40,20) = 1.378e11` combinations, and webs are typically `S > 100`. Choosing a web means committing to simulation-based balancing, and that is a cost to know at selection time.
+
+**Four node states** (§2): Specialist (healthy — top pick for some archetypes, clearly weaker for others), Trap, Mandatory, Filler. Trap and Filler differ: a trap is "a better option existed and many chose wrong"; filler is "every option is equivalent". The first harms players; the second wastes design and UI surface.
+
+**Key results** (`HIGH` unless noted):
+- **Trap threshold `θ` is derivable, not a magic number** (§3.2): `θ = [(1 − D)^{1/T}·(1 + x) − 1]/x` from acceptable final gap `D`, tree depth `T`, and per-layer bonus `x`. With `D=20%, T=10, x=20%` it is **0.868**, not 0.8. The common claim "θ ≈ 0.8" only holds for shallow trees (T ≈ 5) at 20% tolerance; deep trees or large bonuses need 0.93+.
+- **Mistakes compound with depth** (§3.2): at `x=20%`, picking `rel = 0.8` each layer leaves you **28.8% behind after 10 layers and 49.2% behind after 20**.
+- **Respec policy shifts the threshold** (§3.3): free respec can tolerate ~0.7; irreversible trees need higher, **and require complete up-front information** — the judgement assumes an informed choice, so if node values are not visible before spending, every node is potentially a trap from the player's view regardless of its real numbers.
+- **Mandatory nodes shrink the decision space by 610x** (§4.2): 40-choose-20 with 8 mandatory drops from `C(40,20) = 137,846,528,820` to `C(32,12) = 225,792,840`. Players see "137 billion builds", actually have 226 million, and pay an 8-point toll first. Free points are only 60% of nominal. The fix is to fold the effect into base kit and reclaim the points — **not** to keep it and call it a "core talent", which is just packaging a tax as a choice.
+- **Healthy layer criterion** (§4.4): `argmax_i v(i, A)` changes with archetype `A`. Fix filler layers by *swapping rankings* across archetypes, not by buffing some nodes (that just creates new mandatory nodes).
+- **Tree size must far exceed the point budget** (§5.1): `S=60, B=50` excludes only 17% and degenerates into "spend order"; `S=150, B=50` excludes 67%.
+- **The branch threshold `R` alone decides specialist-vs-hybrid** (§5.2): `floor(B/R)` capstones. `B=50` gives 2 at R=20, 1 at R=30, 3 at R=13. Decide how many simultaneous specialisations you want *before* setting R.
+- **Early nodes must change behaviour, not just numbers** (§5.3). By the step function, `+2%` in low-hit-count content is *literally zero* effect. Numeric node steps need `≥ 1/(N−1)`.
+
+**Blocking prerequisite** (§7): the **archetype list must be supplied by the designer**. `rel(i, A)` requires it, and if archetypes are wrong every judgement is invalid. This Power will not invent them.
+
+**Confidence**: combinatorics and the `θ` derivation are `HIGH`. The choice of acceptable gap `D` is `MEDIUM`. The mandatory threshold `φ ≈ 0.95` is `UNVERIFIED` — prefer the gap in your own observed pick-rate distribution.
+
+---
+
 本指引處理技能樹／天賦系統的**結構與節點健康度**：樹型的取捨、解鎖節奏、以及最重要的兩個量化判定——**trap option**（選了會後悔的節點）與**mandatory node**（偽裝成選項的必選節點）。
 
 技能樹是`rpg-general.md` §3.1設計順序的最後一步，因為它是在既有屬性與傷害基礎上的乘數層：底層還在變動時，樹的平衡無法驗證。

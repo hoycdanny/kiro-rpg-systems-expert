@@ -1,0 +1,187 @@
+{
+  "_meta": {
+    "template_id": "skill-tree-branch-gated",
+    "template_version": "1.0.0",
+    "display_name": "分層＋分支門檻技能樹（Branch-Gated）",
+    "steering_ref": "skill-trees.md §1, §5",
+    "used_by_workflow": "Workflow 5：技能樹健康度診斷",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "combinatorics": "HIGH",
+      "theta_reverse_derivation": "HIGH",
+      "capstone_count_formula": "HIGH",
+      "exclusion_rate_threshold": "MEDIUM",
+      "phi_threshold": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "archetypes — 必須由設計者提供。archetype 定義錯了所有判定都失效，本Power不能替使用者定義",
+      "acceptable_final_gap_D — 設計決定，取決於內容難度是對最優還是中位 build authoring",
+      "phi — 建議看自家 pick rate 分布的間隙處，而非用固定數字"
+    ]
+  },
+
+  "tree_type": {
+    "id": "layered_with_branch_threshold",
+    "structure": "需在分支投入 R 點才能往下",
+    "combination_scale": "中等，由 R 控制",
+    "hand_balanceable": true,
+    "note": "可以手工平衡，但需算過",
+    "alternatives_and_their_cost": [
+      { "type": "線性技能鏈", "scale": "極小（只有投入順序）", "hand_balanceable": true },
+      { "type": "純點數清單（無樹）", "scale": "C(S,B)", "hand_balanceable": "需抽樣", "see": "templates/skill-trees/flat-point-pool.json" },
+      { "type": "網狀／格狀（web）", "scale": "接近 C(S,B)，受相鄰性削減", "hand_balanceable": false, "note": "選了網狀就等於承諾要用模擬驗證平衡 — 這是選型時就該知道的成本" }
+    ],
+    "steering_ref": "skill-trees.md §1"
+  },
+
+  "parameters": {
+    "total_nodes_S": 150,
+    "point_budget_B": 50,
+    "branch_threshold_R": 20,
+    "tree_depth_T": 10,
+    "per_layer_bonus_x": 0.2,
+    "respec_policy": "costly_but_affordable",
+    "respec_policy_allowed_values": ["free_anytime", "costly_but_affordable", "irreversible"],
+    "archetypes": [
+      { "id": "melee_burst", "objective": "DPS", "note": "範例值 — 必須由設計者替換成自家的 archetype 清單" },
+      { "id": "ranged_sustained", "objective": "DPS" },
+      { "id": "tank", "objective": "EHP" },
+      { "id": "aoe_clear", "objective": "清怪速度" }
+    ]
+  },
+
+  "structural_checks": {
+    "exclusion_rate": {
+      "formula": "被排除的比例 = 1 - B/S",
+      "computed": "1 - 50/150 = 0.667 = 66.7%",
+      "verdict": "決策有意義",
+      "reference_points": [
+        { "S": 60, "B": 50, "exclusion_pct": 17, "verdict": "決策很弱，玩家最終幾乎全拿 — 樹退化成投入順序" },
+        { "S": 150, "B": 50, "exclusion_pct": 67, "verdict": "決策有意義" }
+      ],
+      "note": "順序本身有價值（前期強度曲線），但那是不同的設計目標，要自己知道",
+      "confidence": "算術 HIGH；「排除多少才夠」是設計判斷 MEDIUM",
+      "steering_ref": "skill-trees.md §5.1"
+    },
+    "capstone_count": {
+      "formula": "可同時取得的 capstone 數 = floor(B / R)",
+      "computed": "floor(50 / 20) = 2",
+      "verdict": "雙修",
+      "reference_points": [
+        { "B": 50, "R": 20, "capstones": 2, "system_type": "雙修" },
+        { "B": 50, "R": 30, "capstones": 1, "system_type": "強制專精" },
+        { "B": 50, "R": 13, "capstones": 3, "system_type": "混雜" }
+      ],
+      "critical_note": "這一個參數就決定了整個系統是「專精制」還是「自由混搭」，而它常常被當成隨手填的數字。決定 R 前先決定你要幾種同時專精",
+      "steering_ref": "skill-trees.md §5.2"
+    },
+    "point_acquisition_vs_depth": {
+      "formula": "若每級1點、等級上限 L_max，則 B = L_max；若樹深 T 層、每層需 k 點，則需 T*k <= B 才能走完一條路",
+      "required_check": "玩家在「內容需要 capstone 的時點」是否已能取得 capstone",
+      "failure_example": "最終boss預期在L45遭遇但capstone需要L50的點數 -> 設計矛盾",
+      "must_cross_check_with": "templates/level-curves/chapter-capped.json 的等級gating",
+      "steering_ref": "skill-trees.md §5.4"
+    }
+  },
+
+  "node_health_metrics": {
+    "definitions": {
+      "v": "v(i, A) = 節點 i 對 archetype A 的邊際貢獻（用可量測的目標：DPS、EHP、清怪速度、通關率）",
+      "rel": "rel(i, A) = v(i, A) / max_j v(j, A)，j 取遍同一層／同一點數成本的可選節點"
+    },
+    "four_states": [
+      { "state": "Specialist", "healthy": true, "signature": "在某些 A 是首選（rel 約 1），在其他 A 明顯較弱", "action": "這是目標狀態，保留" },
+      { "state": "Trap", "healthy": false, "signature": "在所有 A 都明顯低於同層最佳", "action": "提升數值、改成情境型、或刪掉" },
+      { "state": "Mandatory", "healthy": false, "signature": "在所有 A 的最優 build 中都被選", "action": "折進職業基礎能力，並回收點數" },
+      { "state": "Filler", "healthy": false, "signature": "對所有 A 的 rel 都差不多且都不高", "action": "沒有決策價值 — 讓節點在不同 archetype 的排序不同，而非單純加強" }
+    ],
+    "trap_vs_filler": "Trap 是「有更好的選項卻很多人誤選」，Filler 是「所有選項都一樣」。前者傷害玩家，後者浪費設計與UI面積",
+    "healthy_layer_criterion": "argmax_i v(i, A) 會隨 A 改變",
+    "steering_ref": "skill-trees.md §2, §4.4"
+  },
+
+  "trap_threshold_theta": {
+    "test": "節點 i 是 trap <=> max over A of rel(i, A) < theta",
+    "do_not_use_a_magic_number": "「theta 約 0.8」只在淺樹（T 約 5）且落差容忍20%時成立",
+    "reverse_derivation": {
+      "formula": "theta = [ (1 - D)^(1/T) * (1 + x) - 1 ] / x",
+      "inputs": { "D": "可接受的最終落差", "T": "樹的層數", "x": "同層最佳節點的乘算加成" },
+      "table": [
+        { "D": 0.2, "T": 10, "x": 0.2, "theta": 0.868 },
+        { "D": 0.1, "T": 10, "x": 0.2, "theta": 0.937 },
+        { "D": 0.2, "T": 5, "x": 0.2, "theta": 0.738 },
+        { "D": 0.2, "T": 10, "x": 0.5, "theta": 0.934 }
+      ],
+      "this_template_resolved_theta": 0.868,
+      "verification": "(1-0.2)^(1/10) = 0.977933；x 1.2 = 1.173520；-1 = 0.173520；/0.2 = 0.868"
+    },
+    "why_depth_matters": {
+      "note": "一次錯選不致命；問題是錯選會沿著樹的深度複利",
+      "formula": "最終戰力比 = [(1 + theta*x) / (1 + x)]^T",
+      "table_at_x_20pct": [
+        { "rel_per_layer": 0.9, "per_layer_ratio": 0.9833, "T": 10, "final_ratio": 0.845, "behind_optimal_pct": 15.5 },
+        { "rel_per_layer": 0.8, "per_layer_ratio": 0.9667, "T": 10, "final_ratio": 0.712, "behind_optimal_pct": 28.8 },
+        { "rel_per_layer": 0.8, "per_layer_ratio": 0.9667, "T": 20, "final_ratio": 0.508, "behind_optimal_pct": 49.2 }
+      ],
+      "conclusion": "每層只差20%，10層後落後29%，20層後落後49%。深樹對 theta 的要求遠高於淺樹"
+    },
+    "respec_adjustment": {
+      "note": "錯選的代價等於修正的代價",
+      "rows": [
+        { "policy": "free_anytime", "cost_of_mistake": "幾秒鐘", "theta_guidance": "可放寬（0.7左右也能接受，弱選項成為風味）" },
+        { "policy": "costly_but_affordable", "cost_of_mistake": "一次資源", "theta_guidance": "用反推值" },
+        { "policy": "irreversible", "cost_of_mistake": "整隻角色", "theta_guidance": "提高（反推值再往上，例如目標落差 D 減半）" }
+      ],
+      "critical_requirement_for_irreversible": "不可重置的樹必須配合完整的事前資訊 — 節點的實際數值要能在投入前看到。若玩家無法預先得知數值，那麼從玩家視角每個節點都可能是 trap，不論實際數值如何（本判定假設的是知情選擇）",
+      "steering_ref": "skill-trees.md §3.3"
+    },
+    "authoring_target_dependency": {
+      "note": "內容難度 authoring 對著哪種 build，決定 trap 的嚴重性",
+      "if_authored_for_optimal": "rel = 0.8 的玩家落後29%就會撞牆 -> trap 是嚴重問題",
+      "if_authored_for_median": "最優 build 會顯得過強（碾壓），但 trap 的懲罰較輕",
+      "required": "這是必須明確做出的選擇並寫進規格。兩者都可行，但不能兩者都不選然後假設它會自己平衡",
+      "steering_ref": "skill-trees.md §3.4"
+    }
+  },
+
+  "mandatory_threshold_phi": {
+    "test": "節點 i 是 mandatory <=> 在所有 archetype 的最優 build 中的 pick rate > phi",
+    "phi": 0.95,
+    "confidence": "判定方法 HIGH（pick rate 可直接量測）；phi = 0.95 屬 UNVERIFIED — 本Power沒有可引用的實證依據",
+    "better_way_to_pick_phi": "多數樹會有一群明顯高於其餘節點的 pick rate，門檻設在那個間隙處比設在某個固定數字更可靠",
+    "correct_handling": [
+      { "option": "折進職業基礎", "action": "把效果直接內建，並把點數預算下調", "note": "玩家實際自由度不變但誠實" },
+      { "option": "加入取捨", "action": "給它一個代價或一個對手節點，讓它在某些 archetype 不再是最優" }
+    ],
+    "do_not": "不要保留它然後說「這是核心天賦」 — 那只是把稅收包裝成選擇",
+    "cost_calculation": "見 templates/skill-trees/flat-point-pool.json 的 decision_space_erosion",
+    "steering_ref": "skill-trees.md §4"
+  },
+
+  "early_game_requirement": {
+    "rule_1": "前段至少要有一個節點改變行為（新增技能、改變機制、解鎖新互動），不只改數值",
+    "rule_2": "數值型節點的步長要滿足 >= 1/(N-1) 才有感（N = 典型內容的擊殺次數）",
+    "why": "若前10點都是 +2% 屬性，玩家在最需要建立興趣的階段感受不到任何變化 — 而且由階梯函數，+2% 在低擊殺次數的內容裡字面上是 0 效果（3下擊殺加2%攻擊還是3下）",
+    "step_size_table": [
+      { "N": 4, "required_step_pct": 33.3 },
+      { "N": 8, "required_step_pct": 14.3 },
+      { "N": 10, "required_step_pct": 11.1 },
+      { "N": 20, "required_step_pct": 5.3 }
+    ],
+    "steering_ref": "skill-trees.md §5.3, damage-formulas.md §0.2"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/build-search.json",
+
+  "red_flags_to_check": [
+    "archetype 清單缺失 -> 停止判定，不要用推測的 archetype 產出看似量化的結論（§7）",
+    "用固定的 theta = 0.8 而未依 D/T/x 反推（§3.2）",
+    "有 pick rate > phi 的節點但保留為「核心天賦」（§4.3）",
+    "整層 rel 擠在一起 -> filler 層（§4.4）",
+    "exclusion rate 過低 -> 樹退化成投入順序（§5.1）",
+    "R 是隨手填的 -> 專精制與混搭制是被意外決定的（§5.2）",
+    "capstone 的點數需求晚於內容需要它的時點（§5.4）",
+    "不可重置但節點數值不可預先得知（§3.3）",
+    "前段全是小幅數值節點（§5.3）"
+  ]
+}

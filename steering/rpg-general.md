@@ -4,6 +4,30 @@ inclusion: auto
 
 # RPG系統基準原則與閉環模型
 
+<!-- File Purpose / 本檔案用途: Baseline principles and the closed-loop model / 基準原則與閉環模型，量化「屬性→傷害→擊殺時間→掉落→裝備→屬性」的回饋增益與誤差放大倍率，並給出設計順序、阻尼機制與屬性運算順序。 -->
+
+## English Summary
+
+**Scope**: The shared premise behind every numeric decision. Other files each handle one system; this one handles the *relationships between* systems — why RPG numbers cannot be designed in isolation, how error amplifies around the loop, what order to design in, and how to add damping.
+
+**Read this before answering any single-system numeric question**, to locate that system in the loop.
+
+**The core loop** (§1): `stats → damage → time-to-kill → drop rate → equipment growth → stats`. It is a *positive* feedback loop, and levels/XP and skill points form second and third parallel loops. Games without random equipment drops do not have this loop at all, and their numeric tolerance is an order of magnitude higher.
+
+**Key results** (all `HIGH`, hand-verifiable):
+- **Total elasticity around the loop is about 1** (§2.1) — a 10% error in `atk` becomes a 10% error in "time to reach the next equipment tier". Error does not decay; it carries into the next tier and multiplies again.
+- **10% per-tier error over 10 tiers = 2.59x** (§2.2). The loop makes it worse than plain compounding, because players also arrive at each tier earlier — the difficulty curve is displaced by "stronger" *and* "sooner" multiplied together.
+- **Drops granting absolute stats make power exponential in time, not linear** (§2.3). `dA/dt = k·A` gives `A(t) = A₀·e^{kt}`. Every individual piece looks linear; together they are exponential. At 5%/hour growth, 40 hours yields 7.04x.
+- **A 20% damage nerf is a 32% power gap at 40 hours** (§2.4). Adjustment magnitude must be evaluated as a cumulative effect along the time axis, never at a single point.
+
+**Design order** (§3.1): fix `HP/atk` first (it sets the *lower bound* on hit count), then the damage formula plus its scale-invariance condition, then stat and level curves that *satisfy* that condition, then drops and equipment tiers (this is where the loop gain is set), and only then skill trees and status effects.
+
+**Damping** (§3.2): five mechanisms with their costs. Use **at least two, one of which must be gating**. Relying only on decreasing step size fails when the decay is too slow; relying only on the one-hit floor means abandoning design.
+
+**Operation order** (§4): a single standard order for stat aggregation, defined once and obeyed system-wide. `(100+50)×1.5 = 225` vs `100×1.5+50 = 200` is a 12.5% silent discrepancy. Every bonus source must be labelled as additive-pool or independent-multiplicative; independent multiplicative sources must be enumerable and bounded.
+
+---
+
 本指引是所有數值決策的共同前提。其他指引各自處理一個系統；這一份處理**系統之間的關係**——為什麼RPG的數值不能分開設計、誤差怎麼沿閉環放大、該用什麼順序設計、以及怎麼加阻尼。
 
 回答任何單一系統的數值問題前，先確認它在本文§1的閉環裡的位置。

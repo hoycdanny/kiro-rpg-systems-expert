@@ -1,0 +1,120 @@
+{
+  "_meta": {
+    "template_id": "sim-status-concurrency",
+    "template_version": "1.0.0",
+    "display_name": "狀態效果並發與貢獻占比",
+    "steering_ref": "verification-policy.md §2.5",
+    "used_by_workflow": "Workflow 9：產出模擬規格交付 balance-tester",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "littles_law_upper_bound": "HIGH",
+      "cc_geometric_upper_bound": "HIGH",
+      "typical_combat_length": "UNVERIFIED",
+      "contribution_share_threshold": "MEDIUM"
+    },
+    "calibration_required": [
+      "typical_combat_length_s — 必須實測（UNVERIFIED）。戰鬥長度 < 2T 時實際並發低於穩態，這不是bug",
+      "contribution_share 的通過門檻是設計判斷"
+    ]
+  },
+
+  "simulation": {
+    "id": "SIM-RPG-005",
+    "scenario": "status_concurrency",
+    "purpose": "量測實際並發層數、狀態效果對總輸出的貢獻、控場總時間，並驗證疊層上限與DR確實生效",
+    "frozen_params": {
+      "spec_version": "v0.3",
+      "effects": [
+        {
+          "id": "bleed",
+          "stacking_rule": "F_per_caster",
+          "cross_caster_aggregation": "sum",
+          "m": 40,
+          "T": 12,
+          "tau": 3,
+          "tick_handling": "accept_the_step",
+          "snapshot_mode": "dynamic",
+          "lambda_expected": 0.5,
+          "lambda_upper_bound": 1.2,
+          "stack_cap_C": null
+        },
+        {
+          "id": "armor_break",
+          "stacking_rule": "B_stack_shared_timer",
+          "m": -0.15,
+          "T": 8,
+          "stack_cap_C": 4,
+          "lambda_expected": 0.6,
+          "def_floor_applied": true
+        }
+      ],
+      "cc_categories": [
+        { "id": "hard_cc", "base_duration_T": 3.0, "ladder_mode": "pure_halving", "q": 0.5, "counter_scope": "per_target", "time_window_W": 18.0 }
+      ],
+      "party_size": 4
+    },
+    "sweep": {
+      "combat_length_s": [8, 15, 30, 60, 120],
+      "party_size": [1, 2, 3, 4],
+      "lambda_multiplier": [1.0, 1.5, 2.4]
+    },
+    "outputs": [
+      "E_concurrent_stacks(effect_id, combat_length_s)",
+      "predicted_lambda_T(effect_id)",
+      "status_contribution_share_of_total_output",
+      "max_total_cc_time_in_window_s"
+    ],
+    "pass_criteria": [
+      "for every effect: E_concurrent_stacks <= predicted_lambda_T",
+      "for armor_break: predicted_lambda_T >= stack_cap_C (else cap never activates)",
+      "for hard_cc: max_total_cc_time_in_window_s <= 6.0",
+      "status_contribution_share_of_total_output <= 0.40"
+    ],
+    "known_bias": "Little's law 是穩態結果。戰鬥長度小於 2T 時實測值會低於 lambda*T，這不是bug。所以要按戰鬥長度分組報告，不要只給總平均",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md"
+  },
+
+  "interpretation": {
+    "concurrency_upper_bound": {
+      "formula": "E[N] = min(C, lambda * T)",
+      "bleed_at_expected_lambda": "0.5 * 12 = 6",
+      "bleed_at_upper_bound_lambda": "1.2 * 12 = 14.4",
+      "note": "上界是預期值的 2.4 倍 — 屬性預算要用上界。lambda 是玩家可以最佳化的變數（攻速、CD縮減）",
+      "steering_ref": "status-effects.md §2"
+    },
+    "cap_validity": {
+      "armor_break_lambda_T": "0.6 * 8 = 4.8",
+      "armor_break_cap_C": 4,
+      "verdict": "4.8 >= 4 -> 上限有效",
+      "failure_case": "若 lambda*T < C，那個上限從未生效 — 規格與實際行為脫節",
+      "steering_ref": "status-effects.md §1.3"
+    },
+    "cc_upper_bound": {
+      "formula": "T / (1 - q)",
+      "computed": "3.0 / (1 - 0.5) = 6.0 s",
+      "steering_ref": "status-effects.md §5.2"
+    },
+    "implementation_bug_signal": {
+      "condition": "實測並發遠高於 lambda*T",
+      "diagnosis": "疊加規則的實作與規格不符（例如規格寫「共用計時」但實作成獨立實例）",
+      "classification": "這是實作bug而非平衡問題",
+      "steering_ref": "verification-policy.md §2.5"
+    },
+    "contribution_share": {
+      "purpose": "判斷狀態效果是主要輸出來源還是輔助",
+      "note": "若某個 debuff 貢獻超過總輸出的相當比例，它實際上是核心機制而非輔助 — 屬性預算與平衡都要照核心機制對待",
+      "steering_ref": "status-effects.md §7"
+    }
+  },
+
+  "design_value_to_record": {
+    "requirement": "在典型戰鬥長度下的實測並發值要記錄下來",
+    "why": "設計時用的應該是這個實測值，不是穩態值 lambda*T",
+    "steering_ref": "verification-policy.md §2.5"
+  },
+
+  "related_templates": [
+    "templates/status-effects/stacking-rules.json",
+    "templates/status-effects/cc-diminishing-returns.json"
+  ]
+}

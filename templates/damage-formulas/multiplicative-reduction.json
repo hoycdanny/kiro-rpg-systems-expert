@@ -1,0 +1,172 @@
+{
+  "_meta": {
+    "template_id": "damage-formula-multiplicative-reduction",
+    "template_version": "1.0.0",
+    "display_name": "乘算減傷（Multiplicative Reduction）",
+    "steering_ref": "damage-formulas.md §3",
+    "used_by_workflow": "Workflow 2：傷害公式選型與參數反推",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "formula_and_algebra": "HIGH",
+      "ehp_convexity": "HIGH",
+      "stacking_comparison_table": "HIGH",
+      "recommendation_to_convert_to_def_points": "MEDIUM"
+    },
+    "calibration_required": [
+      "target_kill_count.N — 由自家playtest決定（UNVERIFIED）",
+      "hard_cap.value — 若採加算合成，上限是設計選擇",
+      "reduction_sources — 必須可列舉，數量受控"
+    ]
+  },
+
+  "formula": "dmg = atk * (1 - r_total)",
+
+  "critical_note": {
+    "statement": "r_total 如何從多個來源合成，決定了這個公式的一切",
+    "detail": "常數 r 的乘算與 ratio 公式在 def/k 固定時完全等價。乘算與 ratio 的差異只在多來源疊加時才顯現",
+    "consequence": "所以公式選擇的真正問題是「減傷來源有幾個、怎麼合成」，而不是「用哪個運算符」",
+    "steering_ref": "damage-formulas.md §3.6"
+  },
+
+  "composition_modes": {
+    "additive": {
+      "formula": "r_total = sum(r_i)",
+      "ehp_multiplier": "1/(1 - sum(r))",
+      "can_exceed_100pct": true,
+      "hard_cap_required": true,
+      "marginal_ehp_behaviour": {
+        "note": "邊際EHP在接近上限時爆炸 — 與直覺相反",
+        "formula": "每多 1 個百分點減傷帶來的 EHP 相對增幅 = (1-r)/(1-r-0.01)",
+        "table": [
+          { "r": 0.5, "computed": "0.50/0.49", "ehp_gain_pct": 2.0 },
+          { "r": 0.8, "computed": "0.20/0.19", "ehp_gain_pct": 5.3 },
+          { "r": 0.9, "computed": "0.10/0.09", "ehp_gain_pct": 11.1 },
+          { "r": 0.95, "computed": "0.05/0.04", "ehp_gain_pct": 25.0 }
+        ],
+        "meaning": "「減傷」在傷害面是線性遞減、在生存面是加速遞增。這是「堆到90%減傷後突然無敵」的數學來源"
+      },
+      "hard_cap_side_effects": [
+        "觸到上限後每個新來源價值為0，該屬性變成死屬性",
+        "觸限前後的價值落差極大，玩家會精算到剛好觸限"
+      ],
+      "steering_ref": "damage-formulas.md §3.1"
+    },
+    "multiplicative": {
+      "formula": "r_total = 1 - product(1 - r_i)",
+      "ehp_multiplier": "1/product(1 - r_i) = product(1/(1 - r_i))",
+      "can_exceed_100pct": false,
+      "hard_cap_required": false,
+      "hidden_danger": {
+        "note": "永遠不到100%，沒有歸零懸崖 — 但EHP是指數的",
+        "example": "N 個 50% 減傷 -> EHP = 2^N",
+        "table": [
+          { "n_sources_at_50pct": 1, "ehp": 2 },
+          { "n_sources_at_50pct": 2, "ehp": 4 },
+          { "n_sources_at_50pct": 3, "ehp": 8 },
+          { "n_sources_at_50pct": 4, "ehp": 16 },
+          { "n_sources_at_50pct": 5, "ehp": 32 }
+        ],
+        "why_worse_than_a_cliff": "相乘合成把「懸崖」換成「隱形的指數曲線」，而後者更難發現 — 測試時每個來源單獨看都只有50%，合起來32倍生存力。這是ARPG「無敵build」的標準生成路徑"
+      },
+      "steering_ref": "damage-formulas.md §3.2"
+    }
+  },
+
+  "stacking_comparison_table": {
+    "note": "每來源20%減傷，三種疊加方式的直接對照",
+    "columns": ["n_sources", "additive_sum_r", "ehp_additive", "ehp_multiplicative", "ehp_as_def_points"],
+    "def_points_conversion": "每來源折算 0.25k -> EHP = 1 + 0.25n",
+    "rows": [
+      { "n": 1, "additive_sum_r": "20%", "ehp_additive": 1.25, "ehp_multiplicative": 1.25, "ehp_def_points": 1.25 },
+      { "n": 2, "additive_sum_r": "40%", "ehp_additive": 1.67, "ehp_multiplicative": 1.56, "ehp_def_points": 1.5 },
+      { "n": 3, "additive_sum_r": "60%", "ehp_additive": 2.5, "ehp_multiplicative": 1.95, "ehp_def_points": 1.75 },
+      { "n": 4, "additive_sum_r": "80%", "ehp_additive": 5.0, "ehp_multiplicative": 2.44, "ehp_def_points": 2.0 },
+      { "n": 5, "additive_sum_r": "100%", "ehp_additive": "無限（免疫）", "ehp_multiplicative": 3.05, "ehp_def_points": 2.25 },
+      { "n": 6, "additive_sum_r": "120%", "ehp_additive": "傷害為負", "ehp_multiplicative": 3.81, "ehp_def_points": 2.5 },
+      { "n": 10, "additive_sum_r": "200%", "ehp_additive": "—", "ehp_multiplicative": 9.31, "ehp_def_points": 3.5 }
+    ],
+    "verification": "1.25^5 = 3.0518；1.25^10 = 9.3132",
+    "steering_ref": "damage-formulas.md §3.3"
+  },
+
+  "recommended_approach": {
+    "statement": "把減傷來源折算成 def 點數，走單一 ratio 層",
+    "formula": "想讓單一來源提供 EHP x (1+x) -> def = x * k",
+    "example": "「+20%減傷」-> EHP x1.25 -> def = 0.25 * k",
+    "benefit": "來源數量增加時總EHP線性成長（10個來源3.5倍，而非相乘的9.31倍或加算的無限）",
+    "ui_preservation": "若要保留百分比語意，在UI層由 def 反算顯示 1 - m，計算層仍走單一 ratio",
+    "when_not_to": "若你的遊戲刻意要讓極端build存在，指數疊加就是特色而非bug — 但要知道自己在做什麼",
+    "confidence": "折算式 HIGH；「應該折算」是設計建議，MEDIUM",
+    "steering_ref": "damage-formulas.md §3.4",
+    "see_also": "templates/damage-formulas/ratio.json"
+  },
+
+  "parameters": {
+    "composition_mode": "multiplicative",
+    "hp_target": 5000,
+    "atk_player": 1250,
+    "target_kill_count": { "N": 8 },
+    "attack_interval_s": 1.2,
+    "reduction_sources": [
+      { "id": "armor_base", "r": 0.5, "layer": "independent_multiplicative", "note": "每個來源都要標明它屬於哪一層（rpg-general.md §4.1）" }
+    ],
+    "hard_cap": {
+      "applies_to": "additive mode only",
+      "value": null,
+      "note": "additive 模式下必填。multiplicative 模式不需要，但要控制來源數量"
+    }
+  },
+
+  "derivation": {
+    "feasibility_check_first": {
+      "formula": "N_min = HP / atk",
+      "computed": "5000 / 1250 = 4",
+      "conclusion": "N_min = 4 <= N_target = 8，目標可達"
+    },
+    "solve_for_r": {
+      "formula": "r = 1 - HP/(N * atk)，需 N > HP/atk",
+      "computed": "r = 1 - 5000/(8 * 1250) = 1 - 0.5 = 0.5"
+    },
+    "verify": {
+      "dmg": "1250 * (1 - 0.5) = 625",
+      "N": "5000 / 625 = 8",
+      "ttk_seconds": "8 x 1.2 = 9.6"
+    }
+  },
+
+  "scale_invariance_condition": {
+    "requirement": "r 受控（來源數量與各自幅度都要可列舉）",
+    "note": "常數 r 天然尺度不變（傷害正比於 atk），問題不在等級漂移而在來源數量成長",
+    "check": "每新增一個獨立乘算來源，都要重新檢查總EHP上界",
+    "steering_ref": "damage-formulas.md §5"
+  },
+
+  "elasticity": {
+    "atk": { "value": 1.0, "meaning": "攻擊 +20% 換來傷害 +20%，1:1 傳遞" }
+  },
+
+  "extreme_value_behaviour": {
+    "def_gte_atk": { "raw_result": "不適用 — 本公式沒有 def 項" },
+    "def_negative": { "raw_result": "不適用；但 r < 0 會放大傷害，需 clamp" },
+    "reduction_100pct": {
+      "raw_result": "r_i = 1 時無論哪種合成方式傷害都是 0",
+      "required_action": "不要讓 100% 從屬性堆出來。需要免疫時做成有持續時間、有明確視覺與冷卻的狀態",
+      "severity": "設計紅旗",
+      "steering_ref": "damage-formulas.md §3.5, status-effects.md §4.3"
+    },
+    "reduction_over_100pct": {
+      "raw_result": "additive 模式下 sum(r) > 1 -> 傷害為負（等於治療目標）",
+      "required_action": "hard cap 必填"
+    },
+    "overflow": { "risk": "低（乘算不放大量級）；但長期累加器仍用 int64" }
+  },
+
+  "handoff_simulation": "templates/simulation-specs/same-level-ttk.json",
+
+  "red_flags_to_check": [
+    "多個百分比減傷用相乘疊加且無上限 -> EHP指數成長，五個50%＝32倍（§3.2）",
+    "加算合成但無 hard cap -> 傷害歸零甚至為負（§3.1）",
+    "有任何來源可達 r = 1 -> 屬性堆出的免疫（§3.5）",
+    "獨立乘算層超過三、四個 -> 已無法用手算預算，必須靠模擬（stat-and-level-curves.md §4.2）"
+  ]
+}

@@ -4,6 +4,44 @@ inclusion: auto
 
 # 狀態效果
 
+<!-- File Purpose / 本檔案用途: Status effect stacking and duration math / 狀態效果疊加規則指引，窮舉刷新／疊層／獨立計時／取最大值／延長／遞減六種規則的數值後果與實作複雜度，含並發層數的 Little's law 推導、DoT 階梯函數、snapshot 漏洞與 CC 遞減上界。 -->
+
+## English Summary
+
+**Scope**: Stacking rules and duration math for buffs, debuffs, DoTs and crowd control.
+
+**Core claim**: A stacking rule is not an implementation detail. It is a design decision that can change an effect's real strength by several times over, so it must be specified per effect — together with "how much state each target must maintain".
+
+**Six stacking rules** (§1), each with its effect magnitude, per-target state cost, complexity and failure mode:
+
+| Rule | Magnitude | State | Failure mode |
+|---|---|---|---|
+| Refresh | `m` | O(1) | Second caster is worth zero |
+| Stack, shared timer | `min(N,C)·m` | O(1) | Settles at `C·m`, stronger than expected |
+| Stack, independent expiry | `min(λT,C)·m` | O(N) | Cap `C` is decorative if `C > λT` |
+| Fully independent | `N·m`, `E[N]=λT` | O(N) | Magnitude is a product; easily many times expected |
+| Take-max | `max(m_i)` | O(1) | Weaker casters contribute nothing |
+| Extend | `m`, `T` accumulates | O(1) | Unbounded without a cap |
+
+Each effect must also specify whether same-caster and different-caster follow the same rule.
+
+**Key results** (`HIGH` unless noted):
+- **Concurrency is derived, not configured** (§2 — the most overlooked point). By Little's law, `E[N] = min(C, λ·T)`. The designer writes `m`; the player takes `λT·m`. At `λ=0.5, T=12` that is **6x**. Three consequences: any attack-speed or cooldown-reduction mechanic *linearly amplifies* status strength via a path that is invisible on the stat budget sheet; duration bonuses amplify it too (and are a double gain under independent instances); and `λ` is a player-optimisable variable, so concurrency must be budgeted at its **upper bound**, not a typical value.
+- **A stack cap only exists if `λT ≥ C`** (§1.3). At `λ=0.5, T=12, C=10`: shared-timer settles at 10 stacks, independent-expiry settles at `λT = 6` — a **67% strength difference from one word**, and the documented cap of 10 is never reached in the second case.
+- **Refresh wastes most applications in a party** (§1.2). A 12 s effect needs `1/12 = 0.083` applications/s; three teammates each casting every 6 s supply 0.5/s — **6x oversupply, 83% wasted**. The rule degenerates into "one person handles it" and makes everyone else's copy of the skill dead.
+- **Recommended default: per-caster instances** (§1.6, `MEDIUM`) — one instance per caster per target. Fixes the useless-second-caster problem and binds state count to party size rather than application rate, so it cannot explode when attack speed rises.
+- **DoT total damage is a step function** (§3.1): `d · floor(T/τ)`. At `τ=3, T=10`, a +20% duration bonus gives +33% damage; at `τ=3, T=9`, the same bonus gives **+0%**. Three handling options, all requiring explicit specification.
+- **Snapshot is exploitable with computable leverage** (§3.2): `T_dot/T_buff × targets`. A 5 s double-damage buff on a 20 s DoT across 5 targets is **20x leverage**. Snapshot or dynamic are both defensible, but the choice must be explicit, and **mixing them is the worst option** because players cannot build a mental model.
+- **Percentage resistance is safe on duration and explosive on damage** (§4.2). Damage reduction's player-facing metric is `EHP = 1/(1−r)`, a convex function that explodes near 100%; duration resistance's is `T(1−res)`, which is linear with constant marginal value. This is why CC resistance can use simple additive percentages while damage reduction usually needs ratio or a hard cap. Two caveats: the 100% cliff still exists, and tactical value is not linear (0.5 s stun vs 5 s stun is not a 10x difference in practice).
+- **CC diminishing returns bound total control time by a geometric series** (§5.2): upper bound `T/(1−q)`. **Pure halving bounds it at `2T` without needing an immunity stage** — a frequently overlooked result. Three parameters must be defined explicitly: category granularity, time window `W` (`UNVERIFIED`, strongly coupled to combat length), and counter scope — **per-target shared is mandatory if the goal is to prevent chained CC from multiple casters**.
+- **Binary immunity must not be reachable by stacking stats** (§4.3). Make it an explicit state with duration, visuals and cooldown, so it is designable, balanceable and comprehensible instead of a stat-sheet overflow.
+
+**Interfaces** (§6): every stat-modifying effect must declare which operation-order layer it enters; defence-reduction debuffs **must** apply the def lower bound or ratio damage goes negative; attack-speed gear carries more closed-loop weight than its face value suggests.
+
+**Boundary**: Little's law is a steady-state result. Combats shorter than `2T` will measure below `λT`, and that is not a bug — report grouped by combat length.
+
+---
+
 本指引處理buff／debuff／DoT／控場的**疊加規則**與**持續時間數學**。核心主張：疊加規則不是實作細節，而是決定該效果強度可以差好幾倍的設計決定，必須在規格裡逐一指定，而且要連同「每個目標要維護多少狀態」一起評估。
 
 §1窮舉六種疊加規則與各自的數值後果與實作複雜度，§2給並發層數的推導，§3處理DoT與snapshot，§4處理抗性與免疫，§5處理控場鏈的上界。
@@ -173,7 +211,7 @@ DoT：持續 20 s
 若在buff視窗內對 5 個目標施加：槓桿 = 20 倍
 ```
 
-這不是理論漏洞，是玩家一定會找到的最優解（`rpg-general.md` §5.2）。
+這不是理論漏洞，是玩家一定會找到的最優解（`rpg-general.md` §5第2條）。
 
 | | Snapshot | Dynamic |
 |---|---|---|

@@ -1,0 +1,134 @@
+{
+  "_meta": {
+    "template_id": "skill-tree-flat-point-pool",
+    "template_version": "1.0.0",
+    "display_name": "純點數清單（Flat Point Pool，無前置關係）",
+    "steering_ref": "skill-trees.md §1, §4.2",
+    "used_by_workflow": "Workflow 5：技能樹健康度診斷",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "combinatorics": "HIGH",
+      "decision_space_erosion": "HIGH",
+      "requires_sampling_not_exhaustive": "HIGH",
+      "phi_threshold": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "archetypes — 必須由設計者提供",
+      "phi — 看自家 pick rate 分布的間隙處"
+    ]
+  },
+
+  "tree_type": {
+    "id": "flat_point_pool",
+    "structure": "無前置關係，S 個節點自由選 B 個",
+    "combination_scale": "C(S, B)",
+    "hand_balanceable": false,
+    "commitment": "選了無門檻清單就等於承諾要用抽樣或啟發式搜尋驗證平衡 — 窮舉在這個量級不可行",
+    "steering_ref": "skill-trees.md §1"
+  },
+
+  "parameters": {
+    "total_nodes_S": 40,
+    "point_budget_B": 20,
+    "respec_policy": "free_anytime",
+    "tree_depth_T": 1,
+    "per_layer_bonus_x": 0.2,
+    "archetypes": [
+      { "id": "melee_burst", "objective": "DPS", "note": "範例值 — 必須由設計者替換" },
+      { "id": "ranged_sustained", "objective": "DPS" },
+      { "id": "tank", "objective": "EHP" }
+    ]
+  },
+
+  "combinatorics": {
+    "nominal_combinations": {
+      "formula": "C(S, B)",
+      "computed": "C(40, 20) = 137,846,528,820",
+      "label": "玩家看到的 build 數"
+    },
+    "exclusion_rate": {
+      "formula": "1 - B/S",
+      "computed": "1 - 20/40 = 0.5 = 50%",
+      "verdict": "決策有意義（一半節點會被排除）"
+    }
+  },
+
+  "decision_space_erosion": {
+    "note": "mandatory node 的實際代價",
+    "scenario": "40 個節點選 20 個，其中 8 個是 mandatory",
+    "steps": [
+      { "label": "名目決策空間", "computed": "C(40, 20) = 137,846,528,820" },
+      { "label": "實際決策空間", "computed": "C(32, 12) = 225,792,840", "note": "扣掉8個必選節點後剩32選12" },
+      { "label": "縮小倍率", "computed": "137846528820 / 225792840 = 610.5" }
+    ],
+    "the_headline": "玩家看到的是「1,378 億種 build」，實際上只有 2.26 億種，而且要先付 8 點過路費",
+    "additional_costs": [
+      "自由點數從 20 降到 12 — 實際預算只有名目的 60%",
+      "每個 mandatory 節點都佔了一格UI、一段說明文字、一次玩家的閱讀成本，卻沒有提供決策"
+    ],
+    "correct_handling": [
+      "折進職業基礎：把效果直接內建，並把點數預算下調（40選20 -> 32選12，玩家實際自由度不變但誠實）",
+      "加入取捨：給它一個代價或一個對手節點，讓它在某些 archetype 不再是最優"
+    ],
+    "do_not": "不要保留它然後說「這是核心天賦」",
+    "steering_ref": "skill-trees.md §4.2, §4.3"
+  },
+
+  "node_health_metrics": {
+    "definitions": {
+      "v": "v(i, A) = 節點 i 對 archetype A 的邊際貢獻",
+      "rel": "rel(i, A) = v(i, A) / max_j v(j, A)，j 取遍同一點數成本的可選節點"
+    },
+    "note": "無層級結構時 rel 的比較範圍是「同點數成本的所有節點」，而非「同一層」",
+    "healthy_criterion": "argmax_i v(i, A) 會隨 A 改變",
+    "steering_ref": "skill-trees.md §2"
+  },
+
+  "trap_threshold_theta": {
+    "test": "節點 i 是 trap <=> max over A of rel(i, A) < theta",
+    "formula": "theta = [ (1 - D)^(1/T) * (1 + x) - 1 ] / x",
+    "flat_pool_note": "無層級時 T = 1（沒有深度複利），所以 theta 的要求比深樹寬鬆",
+    "computed_at_T_1": {
+      "D": 0.2,
+      "T": 1,
+      "x": 0.2,
+      "theta": 0.0,
+      "explanation": "T=1 且 D=20% 時 (1-0.2)^1 * 1.2 - 1 = -0.04 -> theta 為負，意即單一次選擇不可能造成20%的最終落差",
+      "correct_interpretation": "純點數清單的 trap 判定不該用深度複利式。改用直接比較：可接受的單點落差就是 theta",
+      "recommended_for_flat_pool": 0.8
+    },
+    "respec_adjustment": {
+      "current_policy": "free_anytime",
+      "theta_guidance": "可放寬（0.7左右也能接受，弱選項成為風味）",
+      "reason": "免費隨時重置時錯選的代價只有幾秒鐘"
+    },
+    "steering_ref": "skill-trees.md §3.2, §3.3"
+  },
+
+  "mandatory_threshold_phi": {
+    "test": "pick rate > phi",
+    "phi": 0.95,
+    "confidence": "判定方法 HIGH；phi = 0.95 屬 UNVERIFIED",
+    "note": "無前置關係時 mandatory node 特別容易出現 — 因為沒有結構性成本擋住「所有人都拿最強的那幾個」",
+    "steering_ref": "skill-trees.md §4.1"
+  },
+
+  "search_strategy_for_simulation": {
+    "warning": "窮舉 C(40,20) = 1.378e11 不可行",
+    "required": "必須用抽樣或啟發式",
+    "bias_direction": "貪心搜尋傾向高估直接數值節點、低估需要組合的節點",
+    "action": "標明偏誤方向；重要節點另做定向驗證",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md §6（搜尋方法與抽樣量）",
+    "steering_ref": "verification-policy.md §2.4"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/build-search.json",
+
+  "red_flags_to_check": [
+    "archetype 清單缺失 -> 停止判定（§7）",
+    "用窮舉搜尋 -> 在 C(40,20) 量級不可行（§1）",
+    "有 pick rate > phi 的節點但保留為「核心天賦」（§4.3）",
+    "未算過 decision_space_erosion，以名目組合數對外宣稱 build 多樣性（§4.2）",
+    "自由點數的實際值（扣掉 mandatory 後）未告知使用者"
+  ]
+}

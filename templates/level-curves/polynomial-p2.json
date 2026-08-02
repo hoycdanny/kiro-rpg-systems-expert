@@ -1,0 +1,157 @@
+{
+  "_meta": {
+    "template_id": "level-curve-polynomial-p2",
+    "template_version": "1.0.0",
+    "display_name": "冪次等級曲線（xp = a * n^2）",
+    "steering_ref": "stat-and-level-curves.md §3",
+    "used_by_workflow": "Workflow 3：等級與XP曲線從目標時長反推",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "closed_form_sums": "HIGH",
+      "playtime_reverse_derivation": "HIGH",
+      "rusher_completionist_gap": "HIGH",
+      "exponent_choice_p_equals_2": "MEDIUM",
+      "activity_coefficient": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "activity_coefficient — 玩家有多少時間真的在戰鬥，必須實測（本範本用 0.60 只是示例）",
+      "target_playtime_hours — 產品決策，各類型的典型時長屬 UNVERIFIED",
+      "seconds_per_kill — 必須來自傷害公式的 N x 攻擊間隔，不是獨立猜的"
+    ]
+  },
+
+  "formula": {
+    "xp_required_per_level": "xp(n) = a * n^2",
+    "cumulative_closed_form": "sum = a * N(N+1)(2N+1)/6",
+    "xp_per_kill": "xp_per_kill(n) = c * n",
+    "kills_per_level": "kills(n) = xp(n)/xp_per_kill(n) = (a/c) * n",
+    "total_kills_closed_form": "total = (a/c) * N(N+1)/2"
+  },
+
+  "when_to_use": {
+    "recommended_for": "等級上限 <= 60。p=2 的陡度通常足夠，且數字可讀",
+    "not_recommended_for": "等級上限很高、或要明顯的「後期變慢」 -> 改用 geometric-r112.json",
+    "confidence": "MEDIUM（設計慣例，非唯一解）",
+    "steering_ref": "stat-and-level-curves.md §3.1"
+  },
+
+  "parameters": {
+    "a": 50,
+    "c": 5,
+    "a_over_c": 10,
+    "p": 2,
+    "level_cap": 50,
+    "seconds_per_kill": 15,
+    "activity_coefficient": 0.6
+  },
+
+  "worked_example": {
+    "cumulative_xp": {
+      "step_1": "sum(n^2) for n=1..50 = 50 * 51 * 101 / 6 = 257550 / 6 = 42925",
+      "step_2": "cumulative = a * 42925 = 50 * 42925 = 2,146,250"
+    },
+    "kills_per_level": {
+      "at_level_10": "10 * 10 = 100",
+      "at_level_50": "10 * 50 = 500",
+      "note": "50級每級要打5倍的怪 — 這是線性上升的grind，是刻意的設計選擇還是意外？"
+    },
+    "total_kills": "10 * (50 * 51 / 2) = 10 * 1275 = 12,750",
+    "pure_combat_time": "12750 * 15 = 191,250 s = 53.1 小時",
+    "wall_clock_time": "53.1 / 0.6 = 88.5 小時",
+    "note": "wall_clock 才是玩家感受到的時長。用 pure_combat 當目標會系統性低估"
+  },
+
+  "reverse_derivation_from_target_playtime": {
+    "formula": "a_over_c = T / (t * N(N+1)/2)",
+    "example_target_40_hours_pure_combat": {
+      "T_seconds": 144000,
+      "t_seconds_per_kill": 15,
+      "N": 50,
+      "computed": "144000 / (15 * 1275) = 144000 / 19125 = 7.53",
+      "verification": "7.53 * 1275 * 15 = 143,986 s = 40.0 小時"
+    },
+    "three_premises_to_check": [
+      "t（每次擊殺秒數）必須來自傷害公式的 N x 攻擊間隔（damage-formulas.md §4），不是獨立猜的",
+      "本式假設玩家100%時間在打怪。實際要除以 activity_coefficient",
+      "本式是主線最短路徑的估計。有支線時見 rusher_completionist_gap"
+    ],
+    "steering_ref": "stat-and-level-curves.md §3.3"
+  },
+
+  "keeping_grind_flat": {
+    "requirement": "若要「每級擊殺數固定」，xp_per_kill 必須與 xp_required 同階成長（兩者都正比於 n^p）",
+    "current_setting": "xp_required 正比於 n^2、xp_per_kill 正比於 n -> kills(n) 正比於 n，grind 線性上升",
+    "alternative": "設 xp_per_kill = c * n^2 -> kills(n) = a/c 恆定",
+    "note": "這是個明確的設計決定，不是可以放著不管的細節",
+    "steering_ref": "stat-and-level-curves.md §3.2"
+  },
+
+  "rusher_completionist_gap": {
+    "note": "冪次曲線把XP比轉成「比例落差」，落差會隨等級放大",
+    "formula": "等級比 = xp_ratio^(1/(p+1))",
+    "assumption": "主線20小時、支線30小時、兩者XP效率相近 -> xp_ratio = 50/20 = 2.5",
+    "table": [
+      { "p": 1, "level_ratio": 1.581, "rusher_at_L30_completionist_at": 47.4, "gap_levels": 17.4 },
+      { "p": 2, "level_ratio": 1.357, "rusher_at_L30_completionist_at": 40.7, "gap_levels": 10.7 },
+      { "p": 3, "level_ratio": 1.257, "rusher_at_L30_completionist_at": 37.7, "gap_levels": 7.7 }
+    ],
+    "verification": "2.5^(1/3) = 1.3572",
+    "combat_consequence": "落後5級在減法公式下讓TTK長27%、ratio公式下長17%。落後10級通常已跨過「打不動」的門檻",
+    "required_decision": "內容難度要對著 rusher 還是 completionist authoring？這是必須明確選擇並寫進規格的決定",
+    "clamp_recommendation": "見 templates/level-curves/chapter-capped.json",
+    "steering_ref": "quest-and-progression.md §1.2, §1.4, §1.5"
+  },
+
+  "level_gap_value_decay": {
+    "note": "同樣的絕對等級差在高等級的相對價值遞減 — 這是曲線的性質，換傷害公式不會改善",
+    "example_with_atk_25L": [
+      { "from": 10, "to": 20, "atk_change": "250 -> 500", "relative": "+100%" },
+      { "from": 50, "to": 60, "atk_change": "1250 -> 1500", "relative": "+20%" }
+    ],
+    "general_result": "atk 正比於 L^q 時，atk(L+d)/atk(L) = (1+d/L)^q 對 L 遞減，任何 q > 0 都一樣",
+    "only_exception": "指數成長 atk = A * b^L 時 atk(L+d)/atk(L) = b^d，與 L 無關 — 但會很快撞上數值上界",
+    "design_consequences": [
+      "等級門檻在前期有效、後期失效 -> 不要在後期依賴等級gate控制進度",
+      "PvP分級要用相對區間（例如±10%等級）而非固定級距",
+      "要讓越級懲罰一致需要等級差修正層，而不是靠曲線"
+    ],
+    "steering_ref": "stat-and-level-curves.md §3.4"
+  },
+
+  "required_damping": {
+    "over_level_xp_decay": {
+      "formula": "xp_gain = xp_base(mob) * g(L_player - L_mob)，g 遞減且在大差距時趨近 0",
+      "why": "若高等級玩家可以回頭刷低等級怪並取得全額XP，閉環的指數成長會被加速（擊殺時間趨近0而獎勵不變）",
+      "must_also_apply_to": "掉落 — 否則玩家會用「秒殺低階怪」刷高階掉落",
+      "steering_ref": "stat-and-level-curves.md §3.5, loot-and-rarity.md §1.3"
+    }
+  },
+
+  "numeric_type_check": {
+    "max_cumulative_xp": 2146250,
+    "int32_limit": 2147483647,
+    "float32_exact_integer_limit": 16777216,
+    "verdict": "2,146,250 遠低於兩者上界，安全",
+    "long_term_accumulators": "「總造成傷害」「累積XP」「總擊殺數」一律用 int64 — 浮點累加會累積不可重現的相對誤差",
+    "steering_ref": "stat-and-level-curves.md §5"
+  },
+
+  "derived_stat_graph_check": {
+    "requirement": "主屬性 -> 衍生數值 -> 最終輸出的有向圖必須是 DAG（無環）",
+    "why": "有環時線性輸入產生無界輸出。atk = a + k1*crit、crit = c + k2*atk 解得 atk = (a + k1*c)/(1 - k1*k2)，在 k1*k2 -> 1 時趨於無限",
+    "severity": "立即紅旗 — 而且單點測試看不出來",
+    "action_if_needed": "若設計上真的需要互相增益，做成單次結算（用結算前的值計算，不迭代），並在規格中明確寫「不遞迴」",
+    "steering_ref": "stat-and-level-curves.md §2.3"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/same-level-ttk.json",
+
+  "red_flags_to_check": [
+    "未從目標時長反推，係數是隨手填的",
+    "t（每次擊殺秒數）不是從傷害公式來的",
+    "未乘 activity_coefficient -> 系統性低估時長",
+    "無越級XP／掉落遞減 -> 閉環指數成長被加速（§3.5）",
+    "衍生鏈有環（§2.3）— 立即紅旗",
+    "kills(n) 的形狀不是刻意選的（§3.2）"
+  ]
+}

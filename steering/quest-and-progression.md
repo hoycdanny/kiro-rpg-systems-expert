@@ -4,6 +4,33 @@ inclusion: auto
 
 # 任務與進度
 
+<!-- File Purpose / 本檔案用途: Quest structure and progression gating / 任務與進度指引，涵蓋 rusher 與 completionist 的等級落差推導、四類 gating 的失效模式、進度 DAG 的三項可達性檢查、夾制手段與 XP 獎勵率一致性。 -->
+
+## English Summary
+
+**Scope**: The **numeric side** of quest structure and progression control — the rusher/completionist level gap (§1, the most important derivation here), gating failure modes (§2), clamping (§3), and reward-rate consistency (§4).
+
+**Division of labour**: quest **structure** (DAG, gating, reachability) is here; plot, characters, dialogue and branching-narrative tooling belong to `kiro-narrative-adventure-expert`.
+
+**Key results** (all `HIGH`, hand-verifiable):
+- **The rusher/completionist gap is computable, and the conversion rate is entirely determined by the curve shape** (§1). With a 20 h main path and 30 h of side content at similar XP efficiency, the XP ratio is 2.5.
+  - **Polynomial curves convert it into a proportional gap** (§1.2): `level_ratio = 2.5^{1/(p+1)}`. At `p=1` that is +17.4 levels; `p=2` gives **+10.7 levels**; `p=3` gives +7.7. The gap *grows* with level.
+  - **Geometric curves convert it into a fixed absolute gap** (§1.3): `N_c − N_r = ln(2.5)/ln(r)`, **independent of the level you are at**. `r=1.05` gives +18.8, `r=1.12` gives **+8.1**, `r=1.20` gives +5.0. This is an easily overlooked advantage of geometric curves.
+- **What a level gap means in combat** (§1.4): falling 5 levels behind costs only 14% attack, but under a subtractive formula TTK lengthens **27%** (the 1.48 attack elasticity), and 17% under ratio — while incoming damage also rises. A 10-level gap has usually crossed the "cannot damage it" threshold. **So the gap is not a statistical curiosity; it makes the same content a different game for the two player types.**
+- **Three design decisions follow** (§1.5): choose explicitly whether difficulty is authored for the rusher (completionist steamrolls, wasting their 30 h investment) or the completionist (the rusher hits a wall having done nothing wrong); factor the gap in when choosing the curve; and if the gap is unacceptable, **clamp it — do not rely on "players will probably do an average amount of side content"**.
+- **Five gating types with distinct failure modes** (§2): level gates decay in effectiveness and can be ground around; item gates soft-lock; flag gates dead-end; ability gates trap players in areas; resource gates soft-lock when the resource is spent elsewhere. **Do not rely on level gates late-game** (§2.1) — `+10 levels` is +100% attack at L10 but only +20% at L50.
+- **Three reachability checks on the progress DAG** (§2.2): all required nodes reachable; no dead ends; and **every gate's key has at least one permanently available source, or is non-consumable**. The third is the main source of soft-locks and the most commonly missed.
+- **Gates must be legible** (§2.3). When the condition is invisible, players cannot tell "not yet" from "bug", so they invest time in the wrong place — and misspent time feeds back into widening the §1 gap.
+- **Only chapter level caps provide a guaranteed upper bound** (§3.1). Over-level XP decay and difficulty options do not; enemy level scaling does but **conflicts with the closed loop** (§3.2) — if enemies fully track the player, the only reward for getting stronger disappears, and the result is not "balance" but "no sense of growth". Recommended combination (`MEDIUM`, §3.3): pick a steeper curve to compress the gap to ~8 levels, add chapter caps to clamp the remainder, and switch optional content to non-XP rewards once capped.
+- **Reward rates must be consistent or content gets skipped** (§4.1): 100 XP/5 min (20/min) versus 300 XP/20 min (15/min) means optimising players only ever do the first. The same applies to every reward axis — drops, currency, materials. **Repeatable content's reward rate must not exceed authored content's** (§4.2), or the game degenerates into farming one thing while all one-off content is skipped.
+- **Side-content volume directly determines authoring difficulty** (§4.3): main:side of 20:10 gives +4.4 levels, 20:30 gives +10.7, 20:60 gives +17.6. So "how much side content" is not only a scope decision.
+
+**Measurable pacing metrics** (§5): unlock rate, level rate, effective choice count, gate wait time. These detect *structural* voids (a stretch with zero unlocks) but **cannot judge whether content is fun** — that needs playtesting.
+
+**Honest limits**: §1 assumes main and side content have similar XP efficiency; if not, measure actual efficiency first via §4.1. How much side content players actually do is `UNVERIFIED` — §1 uses the extremes (0% and 100%) deliberately, and design should treat them as bounds rather than targeting the average.
+
+---
+
 本指引處理任務結構與進度控制的**數值面**：rusher與completionist的等級落差（§1，本指引最重要的推導）、四類gating的失效模式（§2）、夾制手段（§3）、任務獎勵率的一致性（§4）。
 
 **分工聲明**：任務的**結構**（DAG、gating、可達性）在本指引；劇情、角色、對話內容與分支敘事工具屬`kiro-narrative-adventure-expert`，本指引不涉入。

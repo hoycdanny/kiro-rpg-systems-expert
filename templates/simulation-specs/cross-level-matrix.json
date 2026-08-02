@@ -1,0 +1,115 @@
+{
+  "_meta": {
+    "template_id": "sim-cross-level-matrix",
+    "template_version": "1.0.0",
+    "display_name": "跨等級矩陣（碾壓與被碾壓的上下界）",
+    "steering_ref": "verification-policy.md §2.2",
+    "used_by_workflow": "Workflow 9：產出模擬規格交付 balance-tester",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "structure_of_pass_criteria": "HIGH",
+      "specific_bounds": "MEDIUM"
+    },
+    "calibration_required": [
+      "n_upper_bound（打不動的門檻）是設計決定",
+      "level_advantage_intent — +10級的優勢與 -10級的劣勢幅度是否符合設計意圖，必須由設計者定義"
+    ]
+  },
+
+  "simulation": {
+    "id": "SIM-RPG-002",
+    "scenario": "cross_level_matrix",
+    "purpose": "界定碾壓與被碾壓的上下界，並驗證進度gating的實際後果",
+    "frozen_params": {
+      "spec_version": "v0.3",
+      "formula": "ratio",
+      "atk": "25*L",
+      "def": "6*L",
+      "hp": "100*L",
+      "k": "6*L",
+      "attack_interval_s": 1.2,
+      "n_target_same_level": 8,
+      "n_upper_bound": 40
+    },
+    "sweep": {
+      "base_level": [10, 25, 40, 50],
+      "level_delta": [-10, -8, -6, -5, -4, -2, 0, 2, 4, 5, 6, 8, 10]
+    },
+    "outputs": [
+      "N(L_attacker, L_defender)",
+      "TTK_ratio_vs_same_level(L_attacker, L_defender)"
+    ],
+    "pass_criteria": [
+      "N is monotonically decreasing in (L_attacker - L_defender) for every base_level",
+      "N never equals 1 for any cell",
+      "N never exceeds 40 for any cell",
+      "TTK_ratio at level_delta = -5 in [1.10, 1.35]"
+    ],
+    "known_bias": "無隨機性，確定性計算。未計入玩家操作與裝備差異，只反映等級曲線與傷害公式的複合效果",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md"
+  },
+
+  "interpretation": {
+    "monotonicity_failure": {
+      "condition": "N 對 (L_attacker - L_defender) 非單調",
+      "diagnosis": "傷害公式或等級曲線之間有 clamp／breakpoint 在矩陣範圍內生效",
+      "action": "找出該 clamp 並確認它是刻意的。非刻意的 clamp 會讓越級的結果不可預測"
+    },
+    "N_equals_1": {
+      "condition": "任一格出現 N = 1",
+      "diagnosis": "戰鬥已退化成一擊必殺 — 這是 rpg-general.md §3.2 的「1擊下限」自然飽和",
+      "action": "這不能當設計手段用，只能當最壞情況的邊界。若在預期的等級差內就發生，需要等級差修正層"
+    },
+    "N_exceeds_upper_bound": {
+      "condition": "任一格超過 n_upper_bound",
+      "diagnosis": "低等級玩家實質打不動",
+      "action": "確認這是刻意的 gating 手段，還是公式在該區間失控"
+    },
+    "ttk_ratio_out_of_band": {
+      "condition": "level_delta = -5 的 TTK 比值落在 [1.10, 1.35] 之外",
+      "diagnosis": "攻擊彈性與公式不符 — 減法預期約 +27%、ratio 約 +17%",
+      "action": "先確認公式的攻擊彈性，再回頭看曲線"
+    },
+    "downstream_decision": "本矩陣的結果決定 templates/level-curves/chapter-capped.json 的 acceptable_gap_levels 該設多少"
+  },
+
+  "trap": {
+    "single_base_level": "只在 L50 附近跑一次矩陣。同樣的絕對等級差在低等級的相對威力遠大於高等級（atk = 25L 時 L10 -> L20 是 +100%，L50 -> L60 只有 +20%），所以必須在多個基準等級各跑一次",
+    "steering_ref": "stat-and-level-curves.md §3.4"
+  },
+
+  "why_multiple_base_levels": {
+    "statement": "同樣的絕對等級差在低等級的相對威力遠大於高等級",
+    "reason": "atk = 25L 時 L10 -> L20 是 +100%，L50 -> L60 只有 +20%",
+    "consequence": "矩陣要在多個基準等級各跑一次，不能只跑一次 L50 附近",
+    "steering_ref": "stat-and-level-curves.md §3.4"
+  },
+
+  "gating_consequence_validation": {
+    "purpose": "用這個矩陣實測確認 quest-and-progression.md §1.4 的推導",
+    "expected_at_5_levels_behind": [
+      { "formula": "減法", "expected_ttk_increase_pct": 27, "reason": "攻擊彈性 1.48 放大了 14% 的攻擊力落差" },
+      { "formula": "ratio", "expected_ttk_increase_pct": 17, "reason": "攻擊彈性 1.0，落差 1:1 傳遞" }
+    ],
+    "note": "落後5級只讓攻擊力少14%。若實測值明顯偏離上表，先確認攻擊彈性是否與公式一致",
+    "downstream_use": "這個結果決定 templates/level-curves/chapter-capped.json 的 acceptable_gap_levels 該設多少",
+    "steering_ref": "quest-and-progression.md §1.4"
+  },
+
+  "symmetry_check": {
+    "question": "+10級的優勢與 -10級的劣勢幅度是否符合設計意圖？",
+    "note": "這不是對稱性的數學檢查，而是要求設計者明確說出意圖再比對",
+    "if_needs_hard_bounds": {
+      "mechanism": "在公式外再乘一個等級差係數 f(L_atk - L_def)，clamp 在 [f_min, f_max]",
+      "cost": "打破「數字可讀」原則 — 玩家算出的傷害和實際不符",
+      "requirement": "若採用，f 必須對玩家可見或至少可推導",
+      "steering_ref": "damage-formulas.md §6.3"
+    }
+  },
+
+  "related_templates": [
+    "templates/level-curves/chapter-capped.json",
+    "templates/level-curves/polynomial-p2.json",
+    "templates/level-curves/geometric-r112.json"
+  ]
+}

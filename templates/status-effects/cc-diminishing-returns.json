@@ -1,0 +1,159 @@
+{
+  "_meta": {
+    "template_id": "status-effect-cc-diminishing-returns",
+    "template_version": "1.0.0",
+    "display_name": "控場鏈遞減抗性（CC Diminishing Returns）",
+    "steering_ref": "status-effects.md §5",
+    "used_by_workflow": "Workflow 6：狀態效果疊加規格化",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "geometric_series_upper_bound": "HIGH",
+      "per_target_counter_requirement": "HIGH",
+      "time_window_W_length": "UNVERIFIED",
+      "category_granularity": "MEDIUM"
+    },
+    "calibration_required": [
+      "time_window_W — 與戰鬥長度強相關，不同遊戲差異很大，必須自行測（UNVERIFIED）",
+      "categories — 分類粒度是設計判斷",
+      "base_duration_T — 依戰鬥節奏決定"
+    ]
+  },
+
+  "why_needed": {
+    "problem": "沒有機制限制時，N 個施法者可以把同一目標控到永久（N*T >= 戰鬥長度即可）",
+    "why_shortening_duration_does_not_work": "單純降低單次持續時間無法解決 — 那只是需要更多施法者",
+    "what_DR_actually_does": "設定一個上界，不是降低單次效果",
+    "steering_ref": "status-effects.md §5.1"
+  },
+
+  "upper_bound_math": {
+    "mechanism": "同一類別在時間窗 W 內的第 n 次施加，持續時間乘上遞減係數",
+    "general_formula": "窗內總控時間上界 = T / (1 - q)，q = 公比",
+    "derivation": "等比級數 T * sum over k of q^k = T * 1/(1-q)",
+    "options": [
+      {
+        "id": "with_immunity_stage",
+        "ladder": ["100%", "50%", "25%", "免疫"],
+        "upper_bound": "T * (1 + 0.5 + 0.25) = 1.75 * T",
+        "note": "有明確的免疫階，玩家易理解"
+      },
+      {
+        "id": "pure_halving",
+        "ladder": ["100%", "50%", "25%", "12.5%", "..."],
+        "upper_bound": "T * 1/(1 - 0.5) = 2 * T",
+        "note": "純折半不需要免疫階也能把總控時間界在 2T — 這是個常被忽略的漂亮結果"
+      }
+    ],
+    "q_sensitivity": [
+      { "q": 0.5, "upper_bound_multiplier": 2.0 },
+      { "q": 0.6, "upper_bound_multiplier": 2.5 },
+      { "q": 0.7, "upper_bound_multiplier": 3.33 }
+    ],
+    "steering_ref": "status-effects.md §5.2"
+  },
+
+  "three_required_parameters": {
+    "note": "這三項都必須明確定義，缺一項 DR 就可能失效",
+    "category": {
+      "requirement": "哪些效果共用一個 DR 計數器",
+      "too_fine": "每個技能一類 = DR 無效",
+      "too_coarse": "所有 CC 一類 = 機制之間互相擠壓",
+      "minimum": "至少要把「完全失控」（暈眩類）與「限制移動」（緩速類）分開",
+      "confidence": "MEDIUM（粒度是設計判斷）"
+    },
+    "time_window_W": {
+      "requirement": "計數器重置的時間",
+      "too_short": "DR 形同無效",
+      "too_long": "正常戰鬥中也會累積到免疫",
+      "confidence": "UNVERIFIED — 不同遊戲差異很大，且與戰鬥長度強相關，必須自行測",
+      "calibration": "實測典型戰鬥長度後再定 W"
+    },
+    "counter_scope": {
+      "options": ["per_target", "per_target_per_caster"],
+      "requirement": "若目的是防多人接力控場，必須是 per_target 共用",
+      "why": "per_target_per_caster 無法防止多人接力 — 每個施法者都從 100% 開始",
+      "confidence": "HIGH（結構性）"
+    },
+    "steering_ref": "status-effects.md §5.3"
+  },
+
+  "visibility_requirement": {
+    "rule": "DR 要對玩家可見",
+    "why": [
+      "被控方需要知道「下一次控場只有25%時間」才能做決策",
+      "控方需要知道「再控無效」才不會浪費技能"
+    ],
+    "consequence_if_hidden": "兩邊都在做無資訊的操作，而這會被理解為系統不穩定而非設計",
+    "steering_ref": "status-effects.md §5.4"
+  },
+
+  "parameters": {
+    "categories": [
+      {
+        "id": "hard_cc",
+        "display_name": "完全失控",
+        "includes": ["stun", "freeze", "petrify", "sleep"],
+        "base_duration_T": 3.0,
+        "ladder_mode": "pure_halving",
+        "q": 0.5,
+        "computed_upper_bound_s": 6.0,
+        "counter_scope": "per_target",
+        "time_window_W": 18.0,
+        "player_visible": true
+      },
+      {
+        "id": "soft_cc_movement",
+        "display_name": "限制移動",
+        "includes": ["root", "slow", "snare"],
+        "base_duration_T": 4.0,
+        "ladder_mode": "with_immunity_stage",
+        "ladder": [1.0, 0.5, 0.25, 0.0],
+        "computed_upper_bound_s": 7.0,
+        "counter_scope": "per_target",
+        "time_window_W": 18.0,
+        "player_visible": true
+      },
+      {
+        "id": "silence",
+        "display_name": "沉默",
+        "includes": ["silence", "disarm"],
+        "base_duration_T": 2.5,
+        "ladder_mode": "pure_halving",
+        "q": 0.5,
+        "computed_upper_bound_s": 5.0,
+        "counter_scope": "per_target",
+        "time_window_W": 18.0,
+        "player_visible": true
+      }
+    ],
+    "immunity_after_full_chain": {
+      "enabled": false,
+      "note": "純折半模式已有 2T 上界，不強制需要免疫階。若加入，它必須是明確的狀態（有視覺、有持續時間），不是屬性堆出來的"
+    }
+  },
+
+  "cross_check_with_resistance": {
+    "note": "抗性與 DR 是兩層不同的機制，要一起檢查",
+    "resistance_only_affects_duration": "CC 是二元效果，抗性只能縮短持續時間（status-effects.md §4.4）",
+    "combined_upper_bound": "T_eff = T * (1 - res)，故總控時間上界 = T * (1 - res) / (1 - q)",
+    "worked_example": {
+      "T": 3.0,
+      "res": 0.3,
+      "q": 0.5,
+      "computed": "3.0 * 0.7 / 0.5 = 4.2 s"
+    },
+    "resistance_hard_cap_required": "res 的來源要有硬上限（例如90%），或改用 ratio 模型永遠不到零（§4.2）"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/status-concurrency.json",
+
+  "red_flags_to_check": [
+    "counter_scope 是 per_target_per_caster 但目的是防接力 -> 無法防（§5.3）",
+    "time_window_W 未實測（UNVERIFIED，§5.3）",
+    "分類粒度過細（每技能一類）-> DR 無效（§5.3）",
+    "DR 對玩家不可見（§5.4）",
+    "只靠降低單次持續時間控制 CC 鏈 -> 無效（§5.1）",
+    "免疫從抗性屬性堆出來而非明確狀態（§4.3）",
+    "未算過總控時間上界 T/(1-q)（§5.2）"
+  ]
+}

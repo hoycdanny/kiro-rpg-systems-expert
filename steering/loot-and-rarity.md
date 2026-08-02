@@ -4,6 +4,32 @@ inclusion: auto
 
 # 掉落與稀有度
 
+<!-- File Purpose / 本檔案用途: Drop rates and rarity ladders / 掉落機率與稀有度指引，涵蓋期望取得時間、幾何分布長尾的與掉率無關性、巢狀表的除法陷阱、保底機制的期望值代價、套裝收集的 coupon collector 低估、以及對 P90 玩家 authoring 難度的原則。 -->
+
+## English Summary
+
+**Scope**: The "drops" link of the closed loop — loot table structure, expected acquisition time, **the geometric distribution's long tail**, rarity ladders, and the mathematical cost of pity mechanics.
+
+**Core position**: **Expected value is not player experience; the distribution is.** Designs that only cite expected drop rates systematically understate the source of player frustration, and the amount understated is exactly computable.
+
+**Key results** (all `HIGH`, hand-verifiable):
+- **The tail's shape is independent of the drop rate** (§2.2 — the most important section here). Since `ln(1−p) ≈ −p` for small `p`, `n_q / E[X] ≈ −ln(1 − q)`: **median 0.693x, P90 2.303x, P99 4.605x, P99.9 6.908x, for any `p` whatsoever.** Whether the rate is 1%, 0.1% or 0.001%, 10% of players spend over 2.3x the expected time. Changing the rate translates the tail; it does not reshape it.
+- Restated as player share: `P(X > k/p) ≈ e^{−k}` — **13.5% of players hit 2x expected, 4.98% hit 3x, 0.67% hit 5x.** So "I farmed three times the average and got nothing, this must be a bug" is mathematically the normal outcome for 1 player in 20. Three operational consequences follow: the community *will* allege the rate was changed and the complainants' observations are real; do not author difficulty against the mean; and support/ops must be able to query an individual player's actual kill count, or "unlucky" cannot be distinguished from "actually broken".
+- **Nested tables: the division trap** (§3.3 — the most common practical error). `P(specific item) = P(tier)/M`. With a 0.128% legendary tier and 20 items in it, the designer sees "0.128%, 4.34 hours" while the player experiences **86.8 hours expected, 200 hours at P90, 400 at P99** for the specific sword they want. Any nested loot spec **must** state the specific-item probability and time, not just the tier.
+- **`R` is a high-leverage parameter** (§3.1). A five-tier geometric ladder at `R=5` gives a 0.128% top tier (781 kills, 4.34 h at 20 s/kill). Moving `R` from 4 to 6 multiplies the top tier's expected time by **4.56x**. Choose `R` deliberately; derive it from the target acquisition time rather than picking tiers and `R` and seeing what happens.
+- **Pity is almost free** (§5.2). The expected-value cost of a hard pity at K exactly equals the tail probability it cuts: `relative reduction = (1−p)^K = P(X > K)`. Pity at P90 raises the effective rate by only ~10% (1% → 1.11%), and that can be compensated by lowering the base rate to `p·(1 − (1−p)^K)`. **Omitting pity is usually not a tradeoff, it is an oversight.**
+- **Set collection is a coupon collector problem** (§6). Expected kills are `(m/p)·H_m`, not `m/p` — an underestimate of 2.28x at m=5, 3.60x at m=20, 4.50x at m=50. The **last item alone** costs `m/p` (the first costs `1/p`), so "stuck on the final piece" is arithmetic, not psychology. Going from a 5-piece to a 10-piece set multiplies completion time by 2.57x, not 2x.
+- **Author difficulty against the P90 player, not the mean** (§4.2). This is a design rule *derived* from the tail rather than a convention: if content assumes the player already holds X with expected acquisition time E, 10% of players only get X at 2.3E. So the content must be completable without X, or X's acquisition must be pity-bounded.
+- **Rarity must not scale power geometrically** (§4.1, `MEDIUM`). A five-tier `R=5` ladder spans 625x in rarity; if legendaries were 20x stronger, the long tail becomes a hard wall for 10% of players. Prefer "better suited to this build" over "simply stronger".
+
+**Also covered**: single weighted table vs nested table tradeoffs (§1.1), multiple rolls per kill (`1 − (1−p)^N`, never `N·p`) (§1.2), mandatory over-level decay on drops (§1.3), soft pity which has no closed form and must be simulated (§5.4), duplicate-to-shard conversion which turns an unbounded tail into a deterministic bound (§5.3).
+
+**When simulation is actually needed** (§7): drops are the most hand-computable part of this Power, so most drop questions need no simulation. Only three cases do — soft pity, complex interacting sources, and the closed loop itself. When simulating, **you must actually sample**; substituting expected values deletes the very tail you are trying to verify.
+
+**Confidence**: all distribution math is `HIGH`. `R = 5` and the rarity-vs-power guidance are `MEDIUM`. Player tolerance for wait time is `UNVERIFIED` and deliberately not given a baseline.
+
+---
+
 本指引處理閉環的「掉落」環節：掉落表結構、期望取得時間、**幾何分布的長尾**、稀有度階梯、保底機制的數學代價。
 
 核心立場：**期望值不是玩家體驗，分布才是。** 只給期望掉率的設計會系統性低估玩家的挫折來源，而低估的量是可精確計算的（§2.2）。

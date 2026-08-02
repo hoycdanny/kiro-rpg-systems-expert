@@ -1,0 +1,196 @@
+{
+  "_meta": {
+    "template_id": "damage-formula-subtractive",
+    "template_version": "1.0.0",
+    "display_name": "減法傷害公式（Subtractive）",
+    "steering_ref": "damage-formulas.md §1",
+    "used_by_workflow": "Workflow 2：傷害公式選型與參數反推",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "formula_and_algebra": "HIGH",
+      "extreme_value_behaviour": "HIGH",
+      "elasticity_values": "HIGH",
+      "suitability_recommendation": "MEDIUM"
+    },
+    "calibration_required": [
+      "target_kill_count.N — 由自家playtest決定，本Power不提供各類型的典型TTK（UNVERIFIED）",
+      "attack_interval_s — 由戰鬥節奏決定",
+      "floor_policy.percent_of_atk — 建議值，需依可接受的最壞情況調整"
+    ]
+  },
+
+  "formula": "dmg = max(floor, atk - def)",
+
+  "why_choose_this": [
+    "數字小且可讀，玩家能心算（本公式唯一無可取代的優點）",
+    "刻意要讓等級／裝備差產生壓迫感（攻擊彈性 > 1，見 elasticity）",
+    "減傷來源少（≤3）且等級區間窄（≤30級）"
+  ],
+
+  "do_not_choose_this_when": [
+    "等級區間寬（>30級）且atk與def的成長曲線不等比 — 防禦槓桿會在兩端差約46倍",
+    "減傷來源多且需要嚴格可審計的平衡 — 改用 ratio.json",
+    "需要「傷害絕不歸零」的保證 — 減法必須靠floor，而floor的形式決定最壞情況上界"
+  ],
+
+  "scale_invariance_condition": {
+    "requirement": "def/atk 必須固定",
+    "derivation": "atk=aL, def=bL, HP=gL 同階成長時 N = gL/((a-b)L) = g/(a-b)，與L無關",
+    "verification": "在 L ∈ {1,10,25,40,L_max} 各算一次 N，應完全相同",
+    "if_violated": "TTK隨等級單向漂移。這是結構問題，調係數只會平移漂移，必須讓curves等比或換公式",
+    "steering_ref": "damage-formulas.md §1.2"
+  },
+
+  "parameters": {
+    "hp_target": {
+      "value": 5000,
+      "note": "同等級敵人HP。先定 HP/atk 比再選公式（rpg-general.md §3.1）"
+    },
+    "atk_player": {
+      "value": 925,
+      "note": "由 target_kill_count 反推而來，見 derivation"
+    },
+    "def_target": {
+      "value": 300,
+      "note": "同等級敵人防禦"
+    },
+    "target_kill_count": {
+      "N": 8,
+      "note": "同等級擊殺所需命中次數"
+    },
+    "attack_interval_s": 1.2,
+    "floor_policy": {
+      "mode": "percent_of_atk",
+      "percent_of_atk": 0.05,
+      "resolved_floor": 46.25,
+      "note": "百分比floor能界定最壞情況；固定值floor不能。見 floor_policy_comparison"
+    }
+  },
+
+  "derivation": {
+    "feasibility_check_first": {
+      "formula": "N_min = ceil(HP / atk)",
+      "computed": "ceil(5000 / 925) = ceil(5.405) = 6",
+      "conclusion": "N_min = 6 <= N_target = 8，目標可達",
+      "why_this_check_matters": "減傷只能把N往上推。若 N_min > N_target 則目標數學上不可達，任何def參數都做不到，只能提高atk或降低HP",
+      "steering_ref": "damage-formulas.md §0.1, §4.1"
+    },
+    "solve_for_atk": {
+      "formula": "atk = HP/N + def",
+      "computed": "5000/8 + 300 = 625 + 300 = 925"
+    },
+    "verify": {
+      "dmg": "925 - 300 = 625",
+      "N": "5000 / 625 = 8",
+      "ttk_seconds": "8 x 1.2 = 9.6"
+    }
+  },
+
+  "elasticity": {
+    "atk": {
+      "formula": "e_atk = atk/(atk - def)",
+      "computed": "925/625 = 1.48",
+      "meaning": "攻擊 +20% 換來傷害 +29.6%。減法公式會放大攻擊優勢"
+    },
+    "def": {
+      "formula": "e_def = -def/(atk - def)",
+      "computed": "-300/625 = -0.48",
+      "meaning": "防禦 +1% 換來傷害 -0.48%"
+    },
+    "leverage_drift_warning": {
+      "low_level_example": "atk=10, def=8  -> e_def = -8/2 = -4.00",
+      "high_level_example": "atk=10000, def=800 -> e_def = -800/9200 = -0.087",
+      "ratio": "4.00 / 0.087 ~= 46 倍",
+      "meaning": "同一條公式在等級區間兩端，防禦的效力差約46倍。前期防禦是唯一值得投資的屬性，後期近乎廢屬性",
+      "steering_ref": "damage-formulas.md §1.3"
+    }
+  },
+
+  "ehp": {
+    "formula": "EHP = HP * atk/(atk - def)",
+    "computed": "5000 * 925/625 = 7400",
+    "shape": "對def超線性（不是線性，也不是遞減）"
+  },
+
+  "variance_amplification": {
+    "formula": "sigma_dmg/dmg = sigma_atk/(atk - def)",
+    "note": "同一個機制放大攻擊差，也放大隨機波動",
+    "examples": [
+      { "atk": 10, "def": 8, "sigma_atk_pct": 0.2, "relative_dmg_sigma": "2/2 = 100%" },
+      { "atk": 10000, "def": 800, "sigma_atk_pct": 0.2, "relative_dmg_sigma": "2000/9200 = 21.7%" }
+    ],
+    "design_consequence": "減法公式的前期戰鬥天生高變異，容易出現「同一隻怪有時3下有時8下」",
+    "steering_ref": "damage-formulas.md §1.5"
+  },
+
+  "extreme_value_behaviour": {
+    "def_gte_atk": {
+      "raw_result": "dmg <= 0",
+      "required_action": "必須clamp到floor",
+      "note": "這不是例外處理，是公式的一部分"
+    },
+    "def_negative": {
+      "raw_result": "dmg = atk + |def|，傷害放大",
+      "required_action": "設 def_floor 界定最大放大倍率",
+      "note": "減法公式下負def是有界的（線性），不像ratio會除以零"
+    },
+    "reduction_100pct": {
+      "raw_result": "不適用（減法沒有百分比減傷層）",
+      "required_action": "若外加百分比減傷層，見 multiplicative-reduction.json"
+    },
+    "overflow": {
+      "risk": "atk 與 HP 的乘積在 EHP 計算中可能中間值溢位",
+      "required_action": "指定運算順序與中間型別；長期累加器用 int64",
+      "steering_ref": "stat-and-level-curves.md §5.1, §5.2"
+    }
+  },
+
+  "floor_policy_comparison": {
+    "note": "floor的形式決定最壞情況上界，兩種寫法差兩個量級",
+    "hp_target": 5000,
+    "atk_player": 925,
+    "options": [
+      {
+        "mode": "fixed",
+        "floor": 1,
+        "n_max": 5000,
+        "verdict": "實質免疫 — 沒有上界，不建議"
+      },
+      {
+        "mode": "percent_of_atk",
+        "percent": 0.05,
+        "floor": 46.25,
+        "n_max": "ceil(5000/46.25) = 109",
+        "verdict": "有界，仍可擊殺 — 建議"
+      }
+    ],
+    "design_note": "若要保留「高防禦近乎免疫」的設計意圖，那應該是一個有持續時間的明確狀態，不是floor的副作用",
+    "steering_ref": "damage-formulas.md §1.4"
+  },
+
+  "penetration": {
+    "formula": "def_eff = max(def_floor, def * (1 - pen_pct) - pen_flat)",
+    "warning": "固定穿透（pen_flat）在減法公式下前期極強、後期無感 — 與 elasticity.leverage_drift_warning 同源",
+    "examples": [
+      { "atk": 10, "def": 8, "pen_flat": 4, "dmg_before": 2, "dmg_after": 6, "change": "3倍" },
+      { "atk": 10000, "def": 800, "pen_flat": 4, "dmg_before": 9200, "dmg_after": 9204, "change": "+0.04%" }
+    ],
+    "steering_ref": "damage-formulas.md §6.1"
+  },
+
+  "crit_integration": {
+    "formula": "E[dmg] = dmg * (1 + c * (m_crit - 1))",
+    "warning": "暴擊率c與暴擊倍率m互為乘數，不能各自獨立定價",
+    "must_specify": "暴擊套用在減傷前或減傷後 — 會改變結果，要寫進運算順序",
+    "steering_ref": "stat-and-level-curves.md §4.4, rpg-general.md §4.1"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/same-level-ttk.json",
+
+  "red_flags_to_check": [
+    "atk 與 def 的成長曲線不等比 -> 槓桿漂移（§1.3）",
+    "floor 用固定值 -> 最壞情況無上界（§1.4）",
+    "穿透未套用 def_floor -> 穿透成為把def壓成負值的來源（§6.1）",
+    "外加了百分比減傷層但未定義疊加方式 -> 見 multiplicative-reduction.json"
+  ]
+}

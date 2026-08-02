@@ -4,6 +4,29 @@ inclusion: auto
 
 # 職業與隊伍
 
+<!-- File Purpose / 本檔案用途: Classes, party roles and multiplayer scaling / 職業與隊伍指引，涵蓋角色需求比與人口比不匹配造成的閒置率計算、職業落差的容忍門檻、內容組成即平衡權重、以及多人縮放的 1/N² 難度衰減與四種修正手段。 -->
+
+## English Summary
+
+**Scope**: The numeric consequences of class differentiation and party composition — **idle rates caused by role demand not matching player population** (§2), **avoiding a single best class** (§3), and **multiplayer difficulty scaling** (§4).
+
+**Relationship to `skill-trees.md`**: that file handles choices *within* one character; this one handles differences *between* characters. Both use the same trap/mandatory judgement framework, with archetypes swapped for classes.
+
+**Key results** (`HIGH` unless noted):
+- **Class identity test** (§1): if class X's output can be replaced by a linear scaling of class Y in *every* content scenario, they are one class with two art sets. At least one scenario must **reverse their ranking**. Note that choosing a differentiation axis *is* choosing which balance problem to solve — introducing the tank/healer/DPS axis simultaneously introduces the matchmaking arithmetic below, which is not a detail to postpone.
+- **Idle rate is computable** (§2): `teams = min_r(f_r·P/n_r)`, `utilisation_r = min_s(f_s/n_s)/(f_r/n_r)`. At a 15/15/70 population with 1 tank/1 healer/3 DPS, **25% of all players cannot join a party at any given moment** (= 35.7% of DPS players). This is not a matchmaker implementation problem; it is arithmetic, and no better matchmaker resolves it. **Counterintuitively, smaller parties are worse**: 1/1/2 pushes idle DPS from 25% to 40%. Zero idle requires `f_r ∝ n_r` — verified: `f = [0.20, 0.20, 0.60]` with `n = [1, 1, 3]` gives 100% utilisation for all roles.
+- The same arithmetic applies to **fixed parties** in another form (§2.4): 8 classes, 4 party slots, 2 mandatory → `C(6,2) = 15` real choices, not `C(8,4) = 70`. A mandatory class is a mandatory node; handle it the same way.
+- **PvE and PvP tolerances differ by an order of magnitude** (§3.2). PvE compares against content (an absolute threshold), so 10% behind does not make a class unplayable. PvP compares against other players, and **in a deterministic damage race any positive gap is a 100% win rate**: a 5% DPS edge wins with 4.8% HP remaining, a 1% edge wins with 1.0% remaining. What makes win rate continuous is randomness and player skill variance, not the size of the gap. So the PvP standard cannot be "gap under X%"; it must be **class gap < within-class player skill variance**, and that requires telemetry to calibrate.
+- **Content composition *is* the balance weight** (§3.3 — most often missed). If A leads by 30% on trash and B leads by 30% on bosses, with content that is 80% trash / 20% boss, A's weighted value is 1.24 vs B's 1.06 — **A leads overall by 17%**. "Each has a specialty" is not balance. To actually balance, B would need to lead by **120%** on bosses. Three consequences: content composition is a balance parameter that must be versioned and rechecked on change (adding one large farming dungeon can flip the entire class ranking); specialisation magnitude must be inversely proportional to scenario weight; and if you do not want to manage this, do not use scenario specialisation as your primary differentiation axis.
+- **Pets and summons invisibly inflate a class's budget** (§3.4): 40% pet output means the class's real output budget is 1.4x, and it does not appear on the stat sheet. Same for clones, totems and mines.
+- **Linearly scaling boss HP for N players barely changes TTK but drops difficulty sharply** (§4.1). `N·H/(N·d) = H/d`, so TTK is unchanged — but difficulty comes from failure probability, and three independent factors reduce it at once: per-player incoming damage falls as `1/N` while survival resources are per-player; "at least one player succeeds" rises from 70% at N=1 to **99.76% at N=5**; and the failure condition shifts from "one player down" to "everyone down". Hence "roughly `1/N²`" — a heuristic simplification (`MEDIUM`); the true exponent lies between 1 and 2 depending on encounter mechanics.
+- **Four corrections** (§4.2): superlinear HP, boss output scaling with N, per-player mechanics, and all-must-succeed. The recommendation (`MEDIUM`) is **boss output scaling plus a few per-player mechanics** — HP alone makes fights longer rather than harder. All-must-succeed overcorrects (`0.7^5 = 16.8%`) and can only be used sparingly.
+- **Scaling basis matters** (§4.3): scaling to the party cap punishes short-handed groups so players will demand full parties; scaling to actual headcount may let players deliberately under-man. **Both directions must be verified** with a clear-rate curve across `N = 1…N_max`, checked for monotonicity.
+
+**Confidence**: all derivations and tables are `HIGH`. The 15/15/70 population ratio is `UNVERIFIED` — it varies by game, market and era, and idle rates computed from a guessed ratio are only an order-of-magnitude reference. Acceptable PvP class gap is `UNVERIFIED` and cannot be derived from first principles.
+
+---
+
 本指引處理職業分工與隊伍組成的數值後果：**角色需求比與玩家人口比不匹配造成的閒置**（§2）、**避免單一最優職業**（§3）、以及**多人內容的難度縮放**（§4）。
 
 `class-and-party`與`skill-trees.md`的分工：技能樹處理「同一個角色內的選擇」，本指引處理「角色之間的差異」。兩者用同一套trap／mandatory判定邏輯（`skill-trees.md` §2–§4），只是把archetype換成職業。

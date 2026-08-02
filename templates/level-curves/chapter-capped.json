@@ -1,0 +1,204 @@
+{
+  "_meta": {
+    "template_id": "level-curve-chapter-capped",
+    "template_version": "1.0.0",
+    "display_name": "章節等級上限夾制（Chapter Level Clamp）",
+    "steering_ref": "quest-and-progression.md §3",
+    "used_by_workflow": "Workflow 1 步驟5（阻尼機制）、Workflow 3（曲線選擇後的夾制）",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "gap_calculations": "HIGH",
+      "only_chapter_cap_guarantees_upper_bound": "HIGH",
+      "reward_rate_consistency_rule": "HIGH",
+      "recommended_combination": "MEDIUM"
+    },
+    "calibration_required": [
+      "chapter_caps — 每章的等級上限依內容量決定",
+      "main_to_side_ratio — 產品範圍決定",
+      "acceptable_gap_levels — 依傷害公式的等級敏感度決定"
+    ]
+  },
+
+  "purpose": {
+    "problem": "rusher 與 completionist 的等級落差是可算的，而且大到會讓同一段內容對兩種玩家是不同的遊戲",
+    "core_principle": "夾制（clamp），不要假設。不能靠「玩家應該會平均地做支線」這個假設",
+    "steering_ref": "quest-and-progression.md §1.5"
+  },
+
+  "gap_calculation": {
+    "note": "先算出落差有多大，再決定要夾多緊",
+    "polynomial_curve": {
+      "formula": "等級比 = xp_ratio^(1/(p+1))",
+      "shape": "比例落差 — 會隨等級放大"
+    },
+    "geometric_curve": {
+      "formula": "N_c - N_r = ln(xp_ratio)/ln(r)",
+      "shape": "固定絕對落差 — 不隨等級放大"
+    },
+    "main_to_side_ratio_table": {
+      "note": "支線占比越高，落差越大。所以「要放多少支線」直接決定難度authoring的難度",
+      "curve": "p = 2，基準 L30",
+      "rows": [
+        { "main_hours": 20, "side_hours": 10, "xp_ratio": 1.5, "level_ratio": 1.145, "gap_levels": 4.4 },
+        { "main_hours": 20, "side_hours": 30, "xp_ratio": 2.5, "level_ratio": 1.357, "gap_levels": 10.7 },
+        { "main_hours": 20, "side_hours": 60, "xp_ratio": 4.0, "level_ratio": 1.587, "gap_levels": 17.6 }
+      ],
+      "verification": "1.5^(1/3) = 1.1447；2.5^(1/3) = 1.3572；4^(1/3) = 1.5874",
+      "steering_ref": "quest-and-progression.md §4.3"
+    },
+    "combat_impact_of_5_level_gap": {
+      "setup": "敵人 HP = 100L、def = 6L，玩家落後5級",
+      "subtractive": { "formula_params": "atk = 18.5L", "N_behind": 10.1, "N_same_level": 8.0, "ttk_change": "+27%" },
+      "ratio": { "formula_params": "atk = 25L, k = 210", "N_behind": 9.3, "N_same_level": 8.0, "ttk_change": "+17%" },
+      "note": "落後5級只讓攻擊力少14%，但減法公式下TTK長27%（因為攻擊彈性1.48）。落後10級通常已跨過「打不動」的門檻",
+      "steering_ref": "quest-and-progression.md §1.4"
+    }
+  },
+
+  "clamp_options": {
+    "note": "只有章節等級上限提供保證的上界，其他手段都需要調校與驗證",
+    "options": [
+      {
+        "id": "chapter_level_cap",
+        "mechanism": "第 k 章的等級上限為 L_k",
+        "guarantees_upper_bound": true,
+        "cost": "觸頂後選配內容的XP獎勵歸零 -> 必須改給非等級獎勵",
+        "recommended": true
+      },
+      {
+        "id": "over_level_xp_decay",
+        "mechanism": "xp_gain * g(L - L_intended)，g 遞減",
+        "guarantees_upper_bound": false,
+        "cost": "需調校與驗證；玩家會感覺被懲罰"
+      },
+      {
+        "id": "enemy_level_scaling",
+        "mechanism": "敵人等級跟隨玩家",
+        "guarantees_upper_bound": true,
+        "cost": "削弱成長感，且與閉環衝突 — 見 enemy_scaling_conflict",
+        "recommended": false
+      },
+      {
+        "id": "difficulty_option",
+        "mechanism": "讓玩家自選難度",
+        "guarantees_upper_bound": false,
+        "cost": "把決定推給玩家，但玩家常在無資訊的情況下選錯"
+      }
+    ],
+    "steering_ref": "quest-and-progression.md §3.1"
+  },
+
+  "enemy_scaling_conflict": {
+    "warning": "若敵人完全跟隨玩家等級，玩家變強的唯一回報消失 — 閉環被切斷",
+    "consequence": "後果不是「平衡」而是「沒有成長感」：玩家花30小時取得的裝備讓他打同樣的怪花同樣的時間",
+    "compromises": [
+      "部分縮放：敵人等級在玩家等級的某個帶狀範圍內跟隨，但不完全跟上",
+      "只縮放HP不縮放輸出：玩家仍會感受到自己更耐打"
+    ],
+    "required": "任何縮放方案都必須明確算出「玩家的戰力成長還剩多少可感知的回報」",
+    "steering_ref": "quest-and-progression.md §3.2"
+  },
+
+  "recommended_combination": {
+    "note": "本範本的預設配置",
+    "steps": [
+      "1. 選較陡的曲線（用 gap_calculation 把落差壓到約 8 級）",
+      "2. 加章節等級上限（把剩餘落差夾到可接受範圍）",
+      "3. 選配內容在觸頂後改給非等級獎勵（避免觸頂後失去意義）"
+    ],
+    "why_this_order": "曲線選擇是免費的（設計階段就決定），先用它把落差壓小，章節上限就不必訂得太緊",
+    "confidence": "MEDIUM（設計判斷）；各步的落差計算是 HIGH",
+    "steering_ref": "quest-and-progression.md §3.3"
+  },
+
+  "parameters": {
+    "curve_ref": "templates/level-curves/geometric-r112.json",
+    "acceptable_gap_levels": 8,
+    "chapter_caps": [
+      { "chapter": 1, "level_cap": 12, "intended_level_range": [1, 10] },
+      { "chapter": 2, "level_cap": 24, "intended_level_range": [10, 22] },
+      { "chapter": 3, "level_cap": 36, "intended_level_range": [22, 34] },
+      { "chapter": 4, "level_cap": 50, "intended_level_range": [34, 50] }
+    ],
+    "cap_headroom_levels": 2,
+    "at_cap_reward_substitution": {
+      "xp": "歸零",
+      "substitute_with": ["獨特裝備", "貨幣", "外觀", "永久被動解鎖"],
+      "note": "觸頂後若沒有替代獎勵，選配內容會變成無意義"
+    },
+    "authoring_target": {
+      "value": "completionist",
+      "allowed_values": ["rusher", "completionist"],
+      "note": "這是必須明確選擇並寫進規格的決定。對著 rusher -> completionist 碾壓；對著 completionist -> rusher 撞牆",
+      "steering_ref": "quest-and-progression.md §1.5"
+    }
+  },
+
+  "gating_types": {
+    "note": "四類 gate 各有不同的失效模式",
+    "rows": [
+      { "type": "等級gate", "mechanism": "需達等級 L", "failure_mode": "效力隨等級衰減；可用grind繞過" },
+      { "type": "物品gate", "mechanism": "需持有鑰匙／裝備", "failure_mode": "物品變成不可取得 -> soft-lock" },
+      { "type": "旗標gate", "mechanism": "需完成某任務", "failure_mode": "旗標順序錯亂 -> 死路" },
+      { "type": "能力gate", "mechanism": "需習得某能力（metroidvania）", "failure_mode": "玩家能進入但無法離開的區域 -> 卡死" },
+      { "type": "資源gate", "mechanism": "需消耗 N 個材料", "failure_mode": "材料被花在別處且不可再取得 -> soft-lock" }
+    ],
+    "level_gate_decay_warning": "線性成長下 +10級在L10是+100%攻擊、在L50只有+20%。不要在後期依賴等級gate控制進度",
+    "steering_ref": "quest-and-progression.md §2, §2.1"
+  },
+
+  "progress_dag_checks": {
+    "note": "把任務與gate表示為有向圖（節點＝任務／區域，邊＝gate條件），必須檢查三項",
+    "checks": [
+      { "id": "reachability", "check": "從起點出發，所有必要節點都可達" },
+      { "id": "no_dead_end", "check": "從任何可達節點出發，至少存在一條通往進度的路徑" },
+      { "id": "key_availability", "check": "每個gate的鑰匙至少有一個永久可用的來源，或鑰匙不可消耗", "note": "這是 soft-lock 的主要來源，也最容易漏" }
+    ],
+    "conditional_rules": [
+      "若鑰匙是可消耗資源，必須有補充來源",
+      "若鑰匙來自一次性任務，該任務不能被其他選擇排除"
+    ],
+    "visibility_requirement": "gate 的條件必須對玩家可見。不可見時玩家無法區分「還不能進」與「這是bug」，會在錯誤的地方投入時間，而錯誤投入的時間會回頭放大落差",
+    "tooling_boundary": "分支結構的驗證工具與旗標一致性檢查屬 kiro-narrative-adventure-expert",
+    "steering_ref": "quest-and-progression.md §2.2, §2.3"
+  },
+
+  "reward_rate_consistency": {
+    "rule": "各類任務的 XP／分鐘 要大致一致，除非差異是刻意的",
+    "why": "任何一軸的效率不一致，玩家就會沿那一軸最佳化，效率低的內容等於沒做",
+    "example": [
+      { "quest": "A", "xp": 100, "minutes": 5, "xp_per_min": 20 },
+      { "quest": "B", "xp": 300, "minutes": 20, "xp_per_min": 15 }
+    ],
+    "consequence": "最佳化的玩家只做A，B的內容等於沒做",
+    "applies_to_all_axes": ["XP", "掉落率", "貨幣", "材料"],
+    "repeatable_content_rule": "repeatable 的獎勵率 <= authored 內容的獎勵率。否則遊戲退化成「只刷那個」，所有一次性內容被跳過",
+    "exception": "若可重複內容是刻意的主要成長來源（部分ARPG如此），要接受「玩家會跳過劇情」並據此設計",
+    "steering_ref": "quest-and-progression.md §4.1, §4.2"
+  },
+
+  "pacing_metrics": {
+    "note": "「中期空轉」可以量測而不必靠感覺",
+    "metrics": [
+      { "id": "unlock_rate", "definition": "每小時取得的新能力／新區域／新機制數", "healthy": "不應出現長時間的低谷" },
+      { "id": "level_rate", "definition": "每小時升級數", "healthy": "應平滑遞減，不應斷崖" },
+      { "id": "effective_choices", "definition": "玩家當下可做的不同活動數", "healthy": "不應降到1（唯一路徑＝被迫grind）" },
+      { "id": "gate_wait", "definition": "從「知道要什麼」到「取得」的時間", "healthy": "過長＝grind牆" }
+    ],
+    "honest_limitation": "這些指標能偵測「結構性的空洞」（解鎖率為零的時段），不能判斷「這段內容好不好玩」。後者要 playtest",
+    "steering_ref": "quest-and-progression.md §5"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/cross-level-matrix.json",
+
+  "red_flags_to_check": [
+    "難度假設玩家做了平均量的支線 -> 必須夾住，不能靠假設（§1.5）",
+    "authoring_target 未明確選擇（§1.5）",
+    "後期仍依賴等級gate（§2.1）",
+    "鑰匙可消耗且無補充來源 -> soft-lock（§2.2）",
+    "gate 條件對玩家不可見（§2.3）",
+    "各任務的 XP/分鐘 不一致（§4.1）",
+    "repeatable 獎勵率高於 authored 內容（§4.2）",
+    "觸頂後選配內容無替代獎勵（§3.1）"
+  ]
+}

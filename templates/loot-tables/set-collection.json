@@ -1,0 +1,120 @@
+{
+  "_meta": {
+    "template_id": "loot-set-collection",
+    "template_version": "1.0.0",
+    "display_name": "套裝／收集完成度（Coupon Collector）",
+    "steering_ref": "loot-and-rarity.md §6",
+    "used_by_workflow": "Workflow 4：掉落表與稀有度階梯設計",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "coupon_collector_expectation": "HIGH",
+      "last_item_takes_m_over_p": "HIGH",
+      "set_size_is_high_leverage": "HIGH",
+      "acceptable_completion_time": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "set_size_m — 高槓桿參數，見 set_size_sensitivity",
+      "drop_rate_p — 由目標完成時間反推",
+      "seconds_per_kill — 必須來自傷害公式"
+    ]
+  },
+
+  "headline": {
+    "statement": "收集 m 件不同物品的期望次數是 (m/p) * H_m，比直覺估計的 m/p 多出 H_m 倍",
+    "why_it_surprises": "設計者算「5件、掉率10% -> 50次」，實際是 114.2 次",
+    "steering_ref": "loot-and-rarity.md §6"
+  },
+
+  "formula": {
+    "expected_kills": "E = (m / p) * H_m",
+    "harmonic_number": "H_m = sum over i=1..m of 1/i",
+    "last_item_alone": "m / p",
+    "first_item_alone": "1 / p"
+  },
+
+  "harmonic_table": {
+    "rows": [
+      { "m": 5, "H_m": 2.283, "underestimate_factor": 2.28 },
+      { "m": 10, "H_m": 2.929, "underestimate_factor": 2.93 },
+      { "m": 20, "H_m": 3.598, "underestimate_factor": 3.6 },
+      { "m": 50, "H_m": 4.499, "underestimate_factor": 4.5 }
+    ],
+    "verification": "H_5 = 1 + 1/2 + 1/3 + 1/4 + 1/5 = 2.28333"
+  },
+
+  "parameters": {
+    "set_size_m": 5,
+    "drop_rate_p": 0.1,
+    "seconds_per_kill": 20,
+    "note": "p 是「掉出該套裝任一件」的機率；掉出後在 m 件中均勻選一件"
+  },
+
+  "worked_example": {
+    "naive_estimate": { "computed": "m / p = 5 / 0.1 = 50", "label": "直覺估計（錯誤）" },
+    "correct_expectation": { "computed": "5 * 2.283 / 0.1 = 114.2", "label": "coupon collector 期望次數" },
+    "expected_hours": "114.2 * 20 s = 2284 s = 0.63 h",
+    "last_item_alone": { "computed": "m / p = 5 / 0.1 = 50 次", "note": "最後一件單獨就要 50 次" },
+    "first_item_alone": { "computed": "1 / p = 10 次" },
+    "the_last_one_feeling": "「差最後一件卡很久」不是心理作用 — 最後一件的期望等待就是第一件的 m 倍"
+  },
+
+  "set_size_sensitivity": {
+    "note": "套裝件數是高槓桿參數。從5件加到10件，完成時間變成 2.57 倍，不是 2 倍",
+    "computation": "(10 * 2.929) / (5 * 2.283) = 29.29 / 11.4167 = 2.566",
+    "rows": [
+      { "m": 5, "expected_kills_at_p_0_1": 114.2, "relative_to_m5": 1.0 },
+      { "m": 10, "expected_kills_at_p_0_1": 292.9, "relative_to_m5": 2.57 },
+      { "m": 20, "expected_kills_at_p_0_1": 719.5, "relative_to_m5": 6.3 },
+      { "m": 50, "expected_kills_at_p_0_1": 2249.6, "relative_to_m5": 19.7 }
+    ]
+  },
+
+  "distribution_note": {
+    "warning": "coupon collector 的完成次數也有長尾，而且比單一物品的幾何分布更複雜（多個相依的等待時間之和）",
+    "no_simple_quantile_ratio": "單一物品的 0.693 / 2.303 / 4.605 比值不能直接套用在套裝完成時間上",
+    "action": "套裝完成時間的分位數必須用模擬取得，不要用封閉式外推",
+    "handoff": "templates/simulation-specs/drop-time-distribution.json"
+  },
+
+  "mitigation": {
+    "options": [
+      {
+        "id": "duplicate_to_shard",
+        "action": "重複件轉換成可指定兌換的碎片",
+        "effect": "把無界尾端變成確定上界",
+        "see": "templates/loot-tables/pity-protected.json"
+      },
+      {
+        "id": "targeted_source",
+        "action": "每件套裝綁定特定敵人／地點",
+        "effect": "m 從隨機抽取變成 m 個獨立的幾何分布，玩家可自行安排順序，且最後一件不再是 m/p"
+      },
+      {
+        "id": "partial_set_bonus",
+        "action": "2件／3件／5件各有套裝效果",
+        "effect": "讓進度在完成前就有回報，減輕最後一件的心理負擔"
+      },
+      {
+        "id": "shrink_set",
+        "action": "縮小套裝件數",
+        "effect": "見 set_size_sensitivity — 這是最直接的手段"
+      }
+    ]
+  },
+
+  "authoring_rule": {
+    "note": "沿用 loot-and-rarity.md §4.2 的原則",
+    "rule": "若某段內容假設玩家已完成套裝，內容必須在套裝未完成時仍可通過，或套裝要有保底／定向取得",
+    "reason": "套裝的長尾比單一物品更長，硬性要求會卡住更高比例的玩家"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/drop-time-distribution.json",
+
+  "red_flags_to_check": [
+    "用 m/p 估完成時間 -> 低估 H_m 倍（§6）",
+    "套裝件數是隨手填的，未算過完成時間（§6）",
+    "無部分套裝效果 -> 完成前零回報",
+    "無重複件轉換 -> 尾端無界",
+    "把單一物品的分位數比值套用在套裝完成時間上"
+  ]
+}

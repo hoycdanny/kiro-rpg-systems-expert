@@ -1,0 +1,86 @@
+{
+  "_meta": {
+    "template_id": "sim-same-level-ttk",
+    "template_version": "1.0.0",
+    "display_name": "同等級TTK與尺度不變性",
+    "steering_ref": "verification-policy.md §2.1",
+    "used_by_workflow": "Workflow 9：產出模擬規格交付 balance-tester",
+    "priority": "必測，優先度最高",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "structure_of_pass_criteria": "HIGH",
+      "specific_tolerance_band": "MEDIUM"
+    },
+    "calibration_required": [
+      "pass_criteria 的容差區間 [0.8N, 1.25N] 是建議起始值（MEDIUM），依專案調整",
+      "frozen_params 全部必須替換成自家實際數值"
+    ]
+  },
+
+  "simulation": {
+    "id": "SIM-RPG-001",
+    "scenario": "same_level_ttk",
+    "purpose": "驗證TTK不隨等級漂移（傷害公式的尺度不變性條件是否成立）",
+    "frozen_params": {
+      "spec_version": "v0.3",
+      "formula": "ratio",
+      "atk": "25*L",
+      "def": "6*L",
+      "hp": "100*L",
+      "k": "6*L",
+      "attack_interval_s": 1.2,
+      "n_target": 8
+    },
+    "sweep": {
+      "level": [1, 10, 25, 40, 50]
+    },
+    "outputs": [
+      "N(L)",
+      "TTK(L)_seconds"
+    ],
+    "pass_criteria": [
+      "all N(L) in [6.4, 10.0]",
+      "N(L) has no monotonic trend"
+    ],
+    "known_bias": "無隨機性，確定性計算",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md"
+  },
+
+  "interpretation": {
+    "tolerance_derivation": "[N_target * 0.8, N_target * 1.25] = [8*0.8, 8*1.25] = [6.4, 10.0]",
+    "monotonic_trend_is_structural": {
+      "statement": "若 N(L) 有單向趨勢，那不是調校問題而是結構問題 — 傷害公式的尺度不變性條件被違反了",
+      "conditions_by_formula": [
+        { "formula": "減法", "condition": "def/atk 固定" },
+        { "formula": "ratio", "condition": "k 正比於 def" },
+        { "formula": "乘算", "condition": "r 受控" }
+      ],
+      "action": "這種情況下調係數只會把漂移平移，必須修條件",
+      "steering_ref": "damage-formulas.md §5"
+    }
+  },
+
+  "trap": {
+    "no_monte_carlo_needed_unless": "這一項不需要隨機模擬（確定性算式即可），常被誤放進 Monte Carlo 跑而浪費資源",
+    "when_sampling_is_required": "若傷害有隨機範圍或暴擊，就要跑抽樣，並看 N 的分布而非均值 — ceil() 讓均值失去意義",
+    "steering_ref": "damage-formulas.md §0.2"
+  },
+
+  "expected_result_if_correct": {
+    "note": "以 frozen_params 的設定手算的預期值，模擬應與此相符",
+    "rows": [
+      { "L": 1, "atk": 25, "def": 6, "k": 6, "m": 0.5, "dmg": 12.5, "hp": 100, "N": 8, "ttk_s": 9.6 },
+      { "L": 10, "atk": 250, "def": 60, "k": 60, "m": 0.5, "dmg": 125, "hp": 1000, "N": 8, "ttk_s": 9.6 },
+      { "L": 25, "atk": 625, "def": 150, "k": 150, "m": 0.5, "dmg": 312.5, "hp": 2500, "N": 8, "ttk_s": 9.6 },
+      { "L": 40, "atk": 1000, "def": 240, "k": 240, "m": 0.5, "dmg": 500, "hp": 4000, "N": 8, "ttk_s": 9.6 },
+      { "L": 50, "atk": 1250, "def": 300, "k": 300, "m": 0.5, "dmg": 625, "hp": 5000, "N": 8, "ttk_s": 9.6 }
+    ],
+    "note_if_k_is_constant": "若把 k 錯寫成常數 6，L50 的 N 會是 204（膨脹25.5倍）— 這正是本模擬要抓的錯誤"
+  },
+
+  "related_templates": [
+    "templates/damage-formulas/ratio.json",
+    "templates/damage-formulas/subtractive.json",
+    "templates/damage-formulas/multiplicative-reduction.json"
+  ]
+}

@@ -4,6 +4,45 @@ inclusion: auto
 
 # 傷害公式
 
+<!-- File Purpose / 本檔案用途: The three damage formula families / 三類傷害公式（減法／ratio／乘算減傷）的完整數值行為分析，含極端值與崩壞條件、尺度不變性條件、EHP 推導、反推目標擊殺次數的作法與三者對照表。 -->
+
+## English Summary
+
+**Scope**: The technical core of this Power. The three formula families (subtractive / ratio / multiplicative reduction) behave completely differently algebraically, and **picking the wrong one cannot be fixed by tuning parameters**.
+
+**Three facts that come before the formula** (§0):
+- **Hit count has a formula-independent lower bound**: `N ≥ HP_target / atk_player`, because all three satisfy `dmg ≤ atk`. **Defence can only push N up, never down.** So the `HP/atk` ratio must be fixed before choosing a formula.
+- **"How many hits" is a step function**: `N = ceil(HP/dmg)`. Going from N to N−1 requires `1/(N−1)` relative damage gain — 33.3% at N=4, but only 5.3% at N=20. Low-hit-count content makes stat growth feel useless.
+- **Extreme-value behaviour must be defined at formula time**, not patched when QA files a bug: `def ≥ atk`, `def < 0`, 100% reduction, overflow.
+
+**Subtractive** — `dmg = max(floor, atk − def)`:
+- Scale-invariant **only if `def/atk` is fixed** (§1.2).
+- **Defence leverage differs about 46x across the level range** when it is not (§1.3): `ε_def = −def/(atk−def)` is −4.00 at `atk=10, def=8` but −0.087 at `atk=10000, def=800`. Early defence is the only stat worth buying; late defence is nearly dead. Only two fixes: make the curves proportional, or change formula.
+- **Floor form decides the worst case by two orders of magnitude** (§1.4): a fixed floor of 1 gives `N_max = 5000` (effective immunity); a 5%-of-atk floor gives `N_max = 80` (bounded).
+- **Amplifies both attack advantage and random variance** (§1.5): `ε_atk = atk/(atk−def) = 1.48` in the worked example, so +20% attack becomes +29.6% damage. The same mechanism turns a ±20% attack roll into ±100% damage variance early on.
+
+**Ratio** — `dmg = atk × k/(k+def)`:
+- **`k` is literally "the def value that halves damage"** (§2.1) — that is the only correct way to choose it.
+- **EHP is linear in def**: `EHP = HP(1 + def/k)`, marginal EHP per def point is a constant `HP/k` (§2.2). The reduction multiplier looks like diminishing returns, but survivability grows linearly. This makes multi-source stacking auditable.
+- **The one common fatal error: writing `k` as a constant** (§2.4). With `atk=25L, def=6L, HP=100L`, tuning `k=6` at L1 makes N grow from 8 to **204** by L50 (25.5x inflation); tuning `k=300` at L50 makes N only 4.1 at L1. `k` must scale with `def`.
+- **`def < −k` produces negative damage, i.e. healing the target** (§2.5). Reachable in practice by stacking defence-reduction debuffs. The correct clamp is derived from a chosen max amplification: `def_floor = −k(1 − 1/m_max)`.
+
+**Multiplicative reduction** — `dmg = atk × (1 − r_total)`:
+- **Additive composition** `Σr` needs a hard cap, and **marginal EHP explodes near the cap** (§3.1): each extra percentage point is worth +2.0% EHP at r=0.5 but +25.0% at r=0.95. Reduction is linear in damage but *accelerating* in survivability.
+- **Multiplicative composition** never reaches 100% but **EHP is exponential** (§3.2): five 50% sources = 32x EHP. This replaces a visible cliff with an invisible exponential curve, which is harder to catch in testing. It is the standard path to ARPG "invincible builds".
+- **Recommendation** (§3.4, `MEDIUM`): convert percentage reductions into def points (`def = x·k`) and run a single ratio layer, so stacking becomes linear and auditable. Ten sources then give 3.5x instead of 9.31x.
+- **Constant `r` multiplicative is algebraically identical to ratio** (§3.6). The real question is never "which operator" but "how many reduction sources and how do they compose".
+
+**Reverse-derivation** (§4): always verify feasibility first via `HP/atk`, then `atk = HP/N + def` (subtractive), `k = def/(N·atk/HP − 1)` (ratio), `r = 1 − HP/(N·atk)` (multiplicative). All three hit the same N but require different attack budgets, which feeds back into the stat curves.
+
+**Default recommendation** (`MEDIUM`): level cap above ~30 or more than three reduction sources → ratio with level-scaling `k`; otherwise subtractive's readability usually wins.
+
+**Also covered**: penetration (§6.1), true/percent-max-HP damage which sits outside the loop (§6.2), level-difference correction layers (§6.3), crit integration (§6.4).
+
+**Confidence**: all algebra, extreme values, EHP derivations and the comparison table are `HIGH` and hand-verifiable. Formula-choice guidance is `MEDIUM`. Typical TTK per genre is deliberately **not** provided (`UNVERIFIED`).
+
+---
+
 本指引是本Power的技術核心。三類公式（減法／ratio／乘算減傷）的代數行為完全不同，而**選錯公式無法靠調參數補救**。每一節給：公式、數值行為、極端值與崩壞條件、尺度不變性條件。§4是反推目標擊殺次數的作法，§5是三者對照表。
 
 屬性與等級曲線見`stat-and-level-curves.md`；本公式在閉環中的位置見`rpg-general.md` §1。

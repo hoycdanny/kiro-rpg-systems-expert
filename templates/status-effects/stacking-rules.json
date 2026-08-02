@@ -1,0 +1,322 @@
+{
+  "_meta": {
+    "template_id": "status-effect-stacking-rules",
+    "template_version": "1.0.0",
+    "display_name": "狀態效果疊加規則（六種）",
+    "steering_ref": "status-effects.md §1, §2, §3",
+    "used_by_workflow": "Workflow 6：狀態效果疊加規格化",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "littles_law_concurrency": "HIGH",
+      "rule_comparison_consequences": "HIGH",
+      "dot_tick_step_function": "HIGH",
+      "snapshot_leverage": "HIGH",
+      "per_caster_as_default": "MEDIUM"
+    },
+    "calibration_required": [
+      "lambda — 施加速率會隨玩家攻速、CD縮減、隊伍人數上升，所以要算上界不是典型值",
+      "typical_combat_length_s — 必須實測；短戰鬥（< 2T）的實際並發低於穩態預測",
+      "stack_cap_C — 必須驗證 lambda*T >= C，否則上限從未生效"
+    ]
+  },
+
+  "core_claim": {
+    "statement": "疊加規則不是實作細節，而是決定該效果強度可以差好幾倍的設計決定",
+    "requirement": "每個狀態效果都必須在規格中明確指定用哪一條，並且指定「同一施法者」與「不同施法者」是否適用同一規則"
+  },
+
+  "symbols": {
+    "m": "單次施加的效果量",
+    "T": "持續時間（秒）",
+    "lambda": "施加速率（次/秒）",
+    "N": "同時存在的實例數",
+    "C": "疊層上限"
+  },
+
+  "six_rules": [
+    {
+      "id": "A_refresh",
+      "name": "刷新（refresh）",
+      "effect_magnitude": "m（不變）",
+      "state_per_target": "1個實例",
+      "complexity": "O(1)",
+      "primary_failure_mode": "第2個施法者價值為0",
+      "detail": {
+        "effective_application_rate_ceiling": "1 / T",
+        "worked_example": {
+          "T": 12,
+          "needed_rate": "1/12 = 0.083 次/s",
+          "supply": "3 名隊員各 1次/6s = 0.5 次/s",
+          "oversupply_factor": 6,
+          "wasted_pct": 83
+        },
+        "consequence": "「刷新」規則的效果在隊伍中會退化成「只需要一個人負責」，其他人的該技能變成廢技",
+        "fix": "改用 per-caster 實例（見 F_per_caster）"
+      },
+      "steering_ref": "status-effects.md §1.2"
+    },
+    {
+      "id": "B_stack_shared_timer",
+      "name": "疊層＋共用計時",
+      "effect_magnitude": "min(N, C) * m",
+      "state_per_target": "層數 ＋ 1個到期時間",
+      "complexity": "O(1)",
+      "primary_failure_mode": "持續維持時穩定在 C*m，比預期強",
+      "steering_ref": "status-effects.md §1.3"
+    },
+    {
+      "id": "C_stack_independent_expiry",
+      "name": "疊層＋各層獨立到期",
+      "effect_magnitude": "min(lambda*T, C) * m",
+      "state_per_target": "N個到期時間",
+      "complexity": "O(N)",
+      "primary_failure_mode": "上限 C 若 > lambda*T 則形同虛設",
+      "steering_ref": "status-effects.md §1.3"
+    },
+    {
+      "id": "D_fully_independent",
+      "name": "完全獨立實例",
+      "effect_magnitude": "N * m，E[N] = lambda*T",
+      "state_per_target": "N個完整實例",
+      "complexity": "O(N)",
+      "primary_failure_mode": "效果量是 lambda*T 的乘積，容易數倍於預期",
+      "detail": {
+        "why_worst": "N 不是設計者指定的，是推導出來的。這是最容易產生「為什麼傷害是預期的6倍」的規則",
+        "additional_cost": "每目標 O(N) 狀態、UI 要處理 N 個圖示或聚合顯示、到期時間對玩家不透明",
+        "recommendation": "只用在 lambda*T 很小（<= 2）的短效果上"
+      },
+      "steering_ref": "status-effects.md §1.4"
+    },
+    {
+      "id": "E_take_max",
+      "name": "取最大值（take-max）",
+      "effect_magnitude": "max(m_i)",
+      "state_per_target": "1個實例",
+      "complexity": "O(1)",
+      "primary_failure_mode": "較弱的施加者完全無貢獻",
+      "detail": {
+        "problem_it_solves": "避免降級覆蓋 — 用刷新規則時玩家先吃了 +20%，隊友補了 +10%，結果變成 +10%",
+        "implementation": "m_new > m_current 時才替換數值；m_new <= m_current 時只刷新時間（或連時間都不刷新，需明確指定）"
+      },
+      "steering_ref": "status-effects.md §1.5"
+    },
+    {
+      "id": "F_extend",
+      "name": "延長（extend）",
+      "effect_magnitude": "m，T 累加",
+      "state_per_target": "1個實例 ＋ 累積時間",
+      "complexity": "O(1)",
+      "primary_failure_mode": "無上限時可累積到永久",
+      "detail": {
+        "cap_required": true,
+        "cap_options": [
+          { "id": "hard", "formula": "T_total <= T_max" },
+          { "id": "sliding", "formula": "T_total <= T_base * k", "note": "在有「持續時間+X%」詞綴時比較不容易失控" }
+        ]
+      },
+      "steering_ref": "status-effects.md §1.7"
+    }
+  ],
+
+  "recommended_default": {
+    "id": "F_per_caster",
+    "name": "per-caster 實例（折衷方案，實務上最常用）",
+    "rule": "每個施法者對同一目標最多一個實例",
+    "effect_magnitude": "sum over casters（或取 max，需明確指定）",
+    "state_per_target": "O(施法者數)，在隊伍上限下有界",
+    "benefits": [
+      "解決「第2個施法者無用」（A_refresh 的問題）",
+      "把狀態數綁在隊伍人數而非施加速率上 — 不會因為攻速提升而爆炸"
+    ],
+    "when": "隊伍制遊戲的建議預設",
+    "confidence": "結構性優點 HIGH；「應該當預設」是設計判斷 MEDIUM",
+    "steering_ref": "status-effects.md §1.6"
+  },
+
+  "concurrency_is_derived_not_configured": {
+    "headline": "這是最常被忽略的一條",
+    "formula": "E[N] = min(C, lambda * T)",
+    "law": "Little's law（穩定狀態下的平均並發實例數 = 施加速率 x 持續時間）",
+    "worked_example": { "lambda": 0.5, "T": 12, "E_N": 6 },
+    "the_gap": "設計者寫「每次施加造成 m 點效果」時想的是 m，玩家實際承受的是 6m",
+    "three_consequences": [
+      "任何提升攻速／減CD的機制都會同時線性放大狀態效果的實際強度 — 這條放大路徑在屬性預算表上通常看不到",
+      "T 的任何加成（「持續時間+30%」）也線性放大 E[N]。在獨立實例規則下 T 加成是雙重獲益（更長＋更多層）",
+      "若要讓效果強度可預測，用有上限且 lambda*T >= C 的規則，或用 per-caster 實例"
+    ],
+    "lambda_is_player_optimizable": "lambda 是玩家可以最佳化的變數，所以並發層數也是。設計時要算上界",
+    "steady_state_boundary": "Little's law 在戰鬥遠長於 T 時準確；短戰鬥（< 2T）實際值低於穩態，需模擬",
+    "steering_ref": "status-effects.md §2"
+  },
+
+  "stack_cap_validity_check": {
+    "requirement": "寫下 C 時一併算 lambda*T，確認 lambda*T >= C，否則 C 只是裝飾",
+    "worked_example": {
+      "lambda": 0.5,
+      "T": 12,
+      "C": 10,
+      "lambda_T": 6,
+      "rule_B_result": "共用計時：持續施加下穩定在 C = 10 層 -> 10m",
+      "rule_C_result": "各層獨立到期：平衡層數 = lambda*T = 6 層 -> 6m",
+      "difference_pct": 67,
+      "cap_actually_reached": false,
+      "verdict": "規格上寫著上限10，實際上遊戲永遠只有6層 — 設計文件與實際行為脫節"
+    },
+    "steering_ref": "status-effects.md §1.3"
+  },
+
+  "dot_tick_handling": {
+    "formula": {
+      "tick_count": "floor(T / tau)",
+      "total_damage": "d * floor(T / tau)"
+    },
+    "warning": "持續時間加成常常完全無效",
+    "worked_examples": [
+      { "tau": 3, "T": 10, "ticks": 3, "note": "用掉9秒，浪費1秒", "with_20pct_duration": { "T": 12, "ticks": 4, "actual_gain_pct": 33 } },
+      { "tau": 3, "T": 9, "ticks": 3, "with_20pct_duration": { "T": 10.8, "ticks": 3, "actual_gain_pct": 0 } }
+    ],
+    "three_handling_options": [
+      { "id": "partial_tick_prorated", "action": "最後一個不完整的 tick 按比例給傷害", "effect": "消除階梯", "requirement": "要在規格明說" },
+      { "id": "fixed_tick_count", "action": "tick 數固定、間隔隨持續時間縮放（tau = T/n）", "effect": "持續時間加成變成「傷害更密集」而非「更多次」" },
+      { "id": "accept_the_step", "action": "接受階梯", "requirement": "把 tau 設小（tau 小則階梯細）並在數值表上標出各持續時間對應的 tick 數" }
+    ],
+    "same_root_cause_as": "stat-and-level-curves.md §4.3 的階梯函數問題",
+    "steering_ref": "status-effects.md §3.1"
+  },
+
+  "snapshot_vs_dynamic": {
+    "definitions": {
+      "snapshot": "施加時算好每 tick 傷害並存起來",
+      "dynamic": "每次 tick 重算"
+    },
+    "snapshot_exploit": {
+      "formula": "槓桿 = T_dot / T_buff * 目標數",
+      "worked_example": {
+        "buff": "+100% 傷害，持續 5 s",
+        "dot_duration": 20,
+        "single_target_leverage": 4,
+        "five_targets_leverage": 20,
+        "sequence": "開buff -> 施加DoT -> buff結束 -> DoT仍以雙倍傷害跑完20秒"
+      },
+      "note": "這不是理論漏洞，是玩家一定會找到的最優解"
+    },
+    "comparison": [
+      { "aspect": "可被 buff 視窗利用", "snapshot": "會（槓桿 = T_dot/T_buff x 目標數）", "dynamic": "不會" },
+      { "aspect": "執行成本", "snapshot": "低（施加時算一次）", "dynamic": "高（每 tick 重算）" },
+      { "aspect": "傷害數字穩定性", "snapshot": "穩定（玩家易理解）", "dynamic": "中途會變（常被誤報為bug）" },
+      { "aspect": "玩家換裝／buff掉落時", "snapshot": "已施加的DoT不受影響", "dynamic": "立即反映" }
+    ],
+    "requirement": "選哪個都可以，但必須明確選一個並在規格寫明 — 它決定了整套 buff 機制的最優玩法",
+    "worst_choice": "混用（有些DoT snapshot、有些dynamic）— 玩家無法建立心智模型",
+    "confidence": "槓桿計算 HIGH；「哪個更好」是設計取捨 MEDIUM",
+    "steering_ref": "status-effects.md §3.2"
+  },
+
+  "resistance_models": {
+    "options": [
+      { "id": "a_multiplicative_duration", "formula": "T_eff = T * (1 - res)", "shape": "線性" },
+      { "id": "b_ratio", "formula": "T_eff = T * k/(k + res)", "shape": "永遠不到零" },
+      { "id": "c_probabilistic", "formula": "p_apply = p_base * (1 - res)", "shape": "線性" }
+    ],
+    "key_insight": {
+      "statement": "百分比抗性用在持續時間上是安全的，用在傷害上會爆炸",
+      "comparison": [
+        { "quantity": "傷害減免 r", "player_facing_metric": "EHP = 1/(1-r)", "shape": "凸函數，接近100%時爆炸", "marginal_value": "遞增" },
+        { "quantity": "持續時間抗性 res", "player_facing_metric": "受控時間 = T(1-res)", "shape": "線性", "marginal_value": "恆定" }
+      ],
+      "explains": "為什麼「控場抗性」可以用簡單的百分比加算，而「傷害減免」通常需要 ratio 或硬上限"
+    },
+    "two_caveats": [
+      "100% 的懸崖仍然存在。res = 99% 與 res = 100% 在「一次控場就會死」的戰鬥裡是無限差距 -> res 的來源要有硬上限（例如90%），或改用 ratio 模型（b）永遠不到零",
+      "戰術價值不是線性的。0.5秒的暈眩與5秒的暈眩在實戰中不是10倍差距 — 這是數學之外的事，需要 playtest"
+    ],
+    "binary_immunity_rule": {
+      "do_not": "不要讓 res >= 100% 從屬性堆出來",
+      "why": ["玩家精算到剛好100%，之後該屬性完全死掉", "內容設計者無法假設任何控場會生效"],
+      "correct": "需要免疫時做成明確的狀態：有持續時間、有視覺表現、有冷卻、有明確的取得方式",
+      "steering_ref": "status-effects.md §4.3"
+    },
+    "cc_can_only_diminish_duration": {
+      "rule": "暈眩、定身、沉默是二元效果 — 不存在「50%被暈眩」",
+      "consequence": "對 CC 做遞減報酬只能縮短持續時間；對數值型 debuff（減攻、減速）才能縮減強度",
+      "implication": "CC 的上界必須靠 DR 機制而非靠抗性",
+      "see": "templates/status-effects/cc-diminishing-returns.json"
+    },
+    "steering_ref": "status-effects.md §4"
+  },
+
+  "interface_requirements": {
+    "operation_order_layer": {
+      "requirement": "每個修改屬性的狀態效果都要標明它進入哪一層：加算池（第3步）還是獨立乘算（第4步）",
+      "why": "這個標註決定它的實際強度",
+      "steering_ref": "rpg-general.md §4.1, §4.2"
+    },
+    "def_debuff_floor": {
+      "requirement": "減防 debuff 必須套用 def 下界",
+      "why": "ratio 傷害公式下 def < -k 會產生負傷害（治療目標）。減防 debuff 是把 def 推到負值的主要來源，尤其多個來源疊加時",
+      "formula": "def_floor = -k * (1 - 1/m_max)",
+      "additional_note": "-def% 與 -def 固定值在減法與 ratio 公式下的行為完全不同，所以同一個 debuff 換傷害公式後強度會變",
+      "severity": "立即紅旗",
+      "steering_ref": "damage-formulas.md §2.5, §6.1, status-effects.md §6.2"
+    },
+    "closed_loop_weight": {
+      "note": "提升 lambda（攻速、CD縮減）的裝備會同時放大狀態效果強度，所以它們在閉環中的權重高於帳面數值",
+      "action": "做屬性預算時要把這條放大路徑列出來，否則彈性鏈會低估攻速類屬性的貢獻",
+      "steering_ref": "status-effects.md §6.3, rpg-general.md §2.1"
+    }
+  },
+
+  "parameters": {
+    "effects": [
+      {
+        "id": "bleed",
+        "type": "DoT",
+        "stacking_rule": "F_per_caster",
+        "cross_caster_aggregation": "sum",
+        "m": 40,
+        "T": 12,
+        "tau": 3,
+        "tick_handling": "accept_the_step",
+        "snapshot_mode": "dynamic",
+        "lambda_expected": 0.5,
+        "lambda_upper_bound": 1.2,
+        "stack_cap_C": null,
+        "operation_order_layer": "not_applicable",
+        "computed_E_N_at_expected_lambda": 6,
+        "computed_E_N_at_upper_bound": 14.4,
+        "note": "上界是預期值的2.4倍 — 屬性預算要用上界"
+      },
+      {
+        "id": "armor_break",
+        "type": "stat_debuff",
+        "stacking_rule": "B_stack_shared_timer",
+        "cross_caster_aggregation": "shared",
+        "m": -0.15,
+        "m_unit": "def 相對值",
+        "T": 8,
+        "stack_cap_C": 4,
+        "lambda_expected": 0.6,
+        "computed_lambda_T": 4.8,
+        "cap_actually_reached": true,
+        "cap_validity_verdict": "lambda*T = 4.8 >= C = 4 -> 上限有效",
+        "operation_order_layer": "additive_pool",
+        "def_floor_applied": true,
+        "def_floor_formula": "-0.5 * k（m_max = 2.0）"
+      }
+    ]
+  },
+
+  "handoff_simulation": "templates/simulation-specs/status-concurrency.json",
+
+  "red_flags_to_check": [
+    "疊加規則未逐一指定（§1.1）",
+    "寫了 stack_cap_C 但 lambda*T < C -> 上限從未生效（§1.3）",
+    "採用 D_fully_independent 但 lambda*T > 2（§1.4）",
+    "用 A_refresh 但隊伍中多人可施加 -> 83% 浪費（§1.2）",
+    "snapshot 與 dynamic 混用（§3.2）",
+    "減防 debuff 無 def 下界（§6.2）— 立即紅旗",
+    "免疫可由屬性堆出來（§4.3）",
+    "未標明狀態效果進入運算順序的哪一層（§6.1）",
+    "lambda 用典型值而非上界做屬性預算（§2）"
+  ]
+}

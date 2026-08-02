@@ -1,0 +1,137 @@
+{
+  "_meta": {
+    "template_id": "level-curve-geometric-r112",
+    "template_version": "1.0.0",
+    "display_name": "等比等級曲線（xp = a * r^(n-1)）",
+    "steering_ref": "stat-and-level-curves.md §3",
+    "used_by_workflow": "Workflow 3：等級與XP曲線從目標時長反推",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "closed_form_sums": "HIGH",
+      "rusher_gap_is_level_independent": "HIGH",
+      "r_upper_bound_warning": "HIGH",
+      "r_range_1_05_to_1_15": "MEDIUM",
+      "activity_coefficient": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "activity_coefficient — 必須實測",
+      "target_playtime_hours — 產品決策",
+      "seconds_per_kill — 必須來自傷害公式"
+    ]
+  },
+
+  "formula": {
+    "xp_required_per_level": "xp(n) = a * r^(n-1)",
+    "cumulative_closed_form": "sum = a * (r^N - 1)/(r - 1)",
+    "last_level_cost": "a * r^(N-1)"
+  },
+
+  "when_to_use": {
+    "recommended_for": "等級上限高，或要明顯的「後期變慢」感受",
+    "critical_constraint": "r 必須壓在 1.05 - 1.15 之間",
+    "why": "r = 1.20 在 N=50 時末級是首級的 1.2^49 = 7,584 倍，實質不可完成",
+    "unique_advantage": "把XP比壓成固定的絕對級數落差，不隨等級放大（見 rusher_completionist_gap）",
+    "confidence": "MEDIUM（r 區間是設計慣例）；r=1.2 的不可完成性是 HIGH",
+    "steering_ref": "stat-and-level-curves.md §3.1"
+  },
+
+  "parameters": {
+    "a": 100,
+    "r": 1.12,
+    "level_cap": 50,
+    "seconds_per_kill": 15,
+    "activity_coefficient": 0.6
+  },
+
+  "worked_example": {
+    "r_to_the_N": "1.12^50 = 289.0",
+    "cumulative_xp": "100 * (289 - 1)/0.12 = 100 * 2400 = 240,000",
+    "last_level_cost": "100 * 1.12^49 = 100 * 258.04 = 25,803",
+    "first_level_cost": 100,
+    "last_over_first": "25803 / 100 = 258 倍",
+    "note": "末級成本是首級的258倍。這個比值是玩家最直接感受到的「後期變慢」程度"
+  },
+
+  "r_sensitivity": {
+    "note": "r 是高槓桿參數，改一點點後果是複利的",
+    "table": [
+      { "r": 1.05, "r_pow_49": 10.92, "last_over_first": 11, "verdict": "後期變慢很輕微" },
+      { "r": 1.12, "r_pow_49": 258.04, "last_over_first": 258, "verdict": "建議區間上緣附近" },
+      { "r": 1.15, "r_pow_49": 942.31, "last_over_first": 942, "verdict": "建議區間邊界" },
+      { "r": 1.2, "r_pow_49": 7583.7, "last_over_first": 7584, "verdict": "實質不可完成 — 不要用" }
+    ],
+    "verification": "1.05^49 = 10.921；1.12^49 = 258.04；1.15^49 = 942.31；1.2^49 = 7583.7"
+  },
+
+  "reverse_derivation_from_target_playtime": {
+    "note": "等比曲線沒有像冪次那樣乾淨的 a/c 反推式，實務作法是先選 r，再由累積XP與 xp_per_kill 反推",
+    "steps": [
+      "1. 選 r（依 r_sensitivity 表決定要多陡的後期）",
+      "2. 算累積XP：a * (r^N - 1)/(r - 1)",
+      "3. 設 xp_per_kill(n)，決定 kills(n) 的形狀",
+      "4. total_time = sum over n of kills(n) * t",
+      "5. 調 a 或 xp_per_kill 使 total_time 命中目標，再除以 activity_coefficient"
+    ],
+    "flat_grind_condition": "若要每級擊殺數固定，xp_per_kill 也必須等比且 r 相同",
+    "steering_ref": "stat-and-level-curves.md §3.2, §3.3"
+  },
+
+  "rusher_completionist_gap": {
+    "note": "這是等比曲線最容易被忽略的優點：落差是固定的絕對級數，與所在等級無關",
+    "formula": "N_completionist - N_rusher = ln(xp_ratio) / ln(r)",
+    "derivation": "累積約為 a * r^N/(r-1)，故 X_c/X_r = r^(N_c - N_r)",
+    "assumption": "主線20小時、支線30小時 -> xp_ratio = 2.5",
+    "table": [
+      { "r": 1.05, "gap_levels": 18.8 },
+      { "r": 1.12, "gap_levels": 8.1 },
+      { "r": 1.2, "gap_levels": 5.0 }
+    ],
+    "verification": "ln(2.5)/ln(1.12) = 0.9163/0.11333 = 8.085",
+    "contrast_with_polynomial": "冪次曲線在L60時的落差比在L30時更大（比例式）；等比曲線在任何等級都是同樣的 +8 級",
+    "steering_ref": "quest-and-progression.md §1.3"
+  },
+
+  "numeric_type_check": {
+    "max_cumulative_xp": 240000,
+    "int32_limit": 2147483647,
+    "float32_exact_integer_limit": 16777216,
+    "verdict": "240,000 安全",
+    "warning_if_extending": {
+      "note": "等比曲線在等級上限提高時會快速撞上界",
+      "examples": [
+        { "r": 1.12, "N": 100, "r_pow_N": "8.35e4", "verdict": "仍安全（int32 上界 2.147e9）" },
+        { "r": 1.12, "N": 250, "r_pow_N": "2.02e12", "verdict": "超過 int32" },
+        { "r": 1.15, "N": 200, "r_pow_N": "1.38e12", "verdict": "超過 int32，且 float32 早已失去整數精度（上界 2^24 = 16,777,216）" }
+      ],
+      "verification": "1.12^100 = 83,522；1.12^250 = 2.016e12；1.15^200 = 1.379e12",
+      "note_cumulative_is_worse": "累積XP比單級成本更早撞上界：a=100、r=1.12、N=250 的累積是 1.68e15，已超過 float64 可精確表示整數的 2^53 = 9.01e15 的同一量級",
+      "action": "若設計上要「數字越來越大」，一開始就用 int64 或 double，並在顯示層做單位縮寫。事後改型別會影響存檔格式",
+      "steering_ref": "stat-and-level-curves.md §5.1"
+    },
+    "long_term_accumulators": "一律用 int64"
+  },
+
+  "required_damping": {
+    "over_level_xp_decay": {
+      "formula": "xp_gain = xp_base(mob) * g(L_player - L_mob)",
+      "must_also_apply_to": "掉落",
+      "steering_ref": "stat-and-level-curves.md §3.5"
+    }
+  },
+
+  "derived_stat_graph_check": {
+    "requirement": "衍生圖必須是 DAG",
+    "severity": "有環是立即紅旗",
+    "steering_ref": "stat-and-level-curves.md §2.3"
+  },
+
+  "handoff_simulation": "templates/simulation-specs/same-level-ttk.json",
+
+  "red_flags_to_check": [
+    "r > 1.15 -> 末級成本失控（見 r_sensitivity）",
+    "等級上限提高後未重新檢查數值型別上界（§5.1）",
+    "xp_per_kill 不是等比 -> grind 形狀不是刻意選的（§3.2）",
+    "無越級XP／掉落遞減（§3.5）",
+    "衍生鏈有環（§2.3）"
+  ]
+}

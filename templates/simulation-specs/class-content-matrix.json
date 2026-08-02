@@ -1,0 +1,159 @@
+{
+  "_meta": {
+    "template_id": "sim-class-content-matrix",
+    "template_version": "1.0.0",
+    "display_name": "職業 × 內容情境矩陣",
+    "steering_ref": "verification-policy.md §2.6",
+    "used_by_workflow": "Workflow 9：產出模擬規格交付 balance-tester",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "weighted_average_arithmetic": "HIGH",
+      "pvp_step_function_result": "HIGH",
+      "acceptable_class_gap": "UNVERIFIED",
+      "population_ratio": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "content_composition_weights — 必須由設計者提供且版本化。缺這一項本模擬無法執行",
+      "classes — 必須由設計者提供",
+      "acceptable_dispersion — PvP 需要同職業技巧變異的遙測才能校準（UNVERIFIED）"
+    ]
+  },
+
+  "blocking_prerequisites": [
+    {
+      "requirement": "職業清單",
+      "action_if_missing": "停止判定"
+    },
+    {
+      "requirement": "內容情境清單",
+      "action_if_missing": "停止判定"
+    },
+    {
+      "requirement": "內容組成權重（各情境占總遊戲時間的比例）",
+      "why": "內容組成就是平衡權重。權重改變會翻轉結論",
+      "action_if_missing": "停止判定 — 這是平衡參數，必須由設計者提供",
+      "steering_ref": "class-and-party.md §3.3, verification-policy.md §7"
+    }
+  ],
+
+  "simulation": {
+    "id": "SIM-RPG-006",
+    "scenario": "class_content_matrix",
+    "purpose": "驗證沒有全情境最優職業，並量測加權後的職業間離散度",
+    "frozen_params": {
+      "spec_version": "v0.3",
+      "classes": [
+        { "id": "warrior", "role": "tank", "has_pet": false },
+        { "id": "cleric", "role": "healer", "has_pet": false },
+        { "id": "rogue", "role": "dps", "has_pet": false },
+        { "id": "mage", "role": "dps", "has_pet": false },
+        { "id": "summoner", "role": "dps", "has_pet": true, "pet_output_share": 0.4 }
+      ],
+      "content_scenarios": [
+        { "id": "single_target_boss", "weight": 0.2 },
+        { "id": "trash_pack", "weight": 0.55 },
+        { "id": "high_mobility", "weight": 0.15 },
+        { "id": "long_duration", "weight": 0.1 }
+      ],
+      "weights_sum": 1.0,
+      "has_pvp": false,
+      "acceptable_dispersion": 0.15,
+      "include_pet_output": true
+    },
+    "sweep": {
+      "class": ["warrior", "cleric", "rogue", "mage", "summoner"],
+      "content_scenario": ["single_target_boss", "trash_pack", "high_mobility", "long_duration"]
+    },
+    "outputs": [
+      "v(class_c, scenario_S)",
+      "weighted_class_value(class_c)",
+      "within_class_output_interquartile_range(class_c)",
+      "argmax_class_per_scenario"
+    ],
+    "pass_criteria": [
+      "argmax_class_per_scenario is not identical across all scenarios",
+      "max weighted_class_value / min weighted_class_value <= 1.15",
+      "summoner weighted_class_value includes pet output"
+    ],
+    "known_bias": "模擬玩家操作完美（不失誤、無反應時間）-> 高估DPS、低估TTK；需要操作的職業會被高估。無位置、走位、視線 -> 高估近戰、低估遠程與範圍",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md"
+  },
+
+  "interpretation": {
+    "content_composition_is_the_weight": {
+      "headline": "「各有擅長」不等於平衡 — 內容組成就是權重",
+      "worked_example": {
+        "setup": "A 擅長雜兵、B 擅長 boss，兩者各在自己的情境領先 30%。內容 80% 雜兵、20% boss",
+        "A_weighted": "0.8 * 1.3 + 0.2 * 1.0 = 1.24",
+        "B_weighted": "0.8 * 1.0 + 0.2 * 1.3 = 1.06",
+        "conclusion": "A 整體領先 17%"
+      },
+      "to_actually_balance": {
+        "equation": "0.8 * 1.0 + 0.2 * x = 1.24 -> x = 2.2",
+        "meaning": "B 在 boss 上必須領先 120%，才能補足 A 在雜兵上領先 30%（因為 boss 只占 20% 的內容，權重是雜兵的 1/4）"
+      },
+      "three_practical_consequences": [
+        "內容組成是一個平衡參數，要寫進規格並在改動時重新檢查。加了一個大型刷怪副本就可能翻轉整個職業排序",
+        "專精的優勢幅度要與情境權重成反比。稀有情境的專精必須非常強才有意義 — 但太強又會讓那個情境變成「必帶某職業」",
+        "若不想處理這個問題，就不要用「情境專精」當主要差異軸"
+      ],
+      "versioning_requirement": "權重必須是規格的一部分並版本化，改內容組成時要重跑",
+      "steering_ref": "class-and-party.md §3.3"
+    },
+    "pve_vs_pvp_tolerance": {
+      "pve": {
+        "comparison_target": "內容（絕對門檻）",
+        "note": "只要職業能通過內容，落後10%不會讓它無法遊玩。落差的實際影響取決於內容是對著最優職業還是中位職業調校"
+      },
+      "pvp": {
+        "comparison_target": "其他玩家（相對）",
+        "the_math": {
+          "setup": "雙方HP相同，A的DPS比B高 5%",
+          "derivation": "A擊殺B所需時間 = H/d_A；同時間內B造成 = H/1.05 = 0.952H",
+          "result": "A 以 4.8% 剩餘HP獲勝",
+          "at_1pct": "A 以 1.0% 剩餘HP獲勝"
+        },
+        "key_insight": "在確定性的傷害競賽中，勝負是落差的階梯函數 — 任何正的落差都是100%勝率。讓勝率變成連續函數的是隨機性與玩家技巧差異，不是落差本身的大小",
+        "correct_standard": "職業間落差 < 同職業玩家間的技巧變異（即「用喜歡的職業打得好」勝過「用最強職業打得差」）",
+        "calibration": "需要遙測（同職業玩家輸出的分位距）才能校準。判準本身是結構性的（MEDIUM），具體數值屬 UNVERIFIED 且無法從第一原理推導"
+      },
+      "steering_ref": "class-and-party.md §3.2"
+    },
+    "pet_output_must_be_counted": {
+      "rule": "把寵物輸出計入職業的總輸出後再做判定",
+      "why": "若寵物輸出等於主人的 40%，該職業的實際輸出預算是 1.4 倍。這在屬性表上看不到（寵物有自己的數值），所以常被漏算",
+      "also_applies_to": ["分身", "圖騰", "地雷", "其他延遲／持續來源"],
+      "steering_ref": "class-and-party.md §3.4"
+    },
+    "class_identity_test": {
+      "test": "若職業 X 的輸出在所有內容情境下都能被職業 Y 的線性縮放取代，則 X 與 Y 是同一個職業的兩套美術",
+      "requirement": "必須存在至少一種內容情境使它們的排序反轉",
+      "steering_ref": "class-and-party.md §1"
+    }
+  },
+
+  "matchmaking_idle_rate_side_calculation": {
+    "note": "這一項是穩態算術，不需要模擬，但應與本模擬一起報告",
+    "formula": {
+      "team_count": "min over r of (f_r * P / n_r)",
+      "role_utilization": "min over s of (f_s/n_s) / (f_r/n_r)"
+    },
+    "population_ratio_used": { "tank": 0.15, "healer": 0.15, "dps": 0.7 },
+    "population_ratio_confidence": "UNVERIFIED — 產業印象值，必須用自家配對佇列的實際角色分布校準",
+    "rows": [
+      { "composition": "1坦/1補/3輸出", "team_count": "0.150P", "tank_util_pct": 100, "healer_util_pct": 100, "dps_util_pct": 64.3, "idle_dps_share_of_population_pct": 25.0 },
+      { "composition": "1坦/1補/2輸出", "team_count": "0.150P", "tank_util_pct": 100, "healer_util_pct": 100, "dps_util_pct": 42.9, "idle_dps_share_of_population_pct": 40.0 },
+      { "composition": "1坦/1補/4輸出", "team_count": "0.150P", "tank_util_pct": 100, "healer_util_pct": 100, "dps_util_pct": 85.7, "idle_dps_share_of_population_pct": 10.0 }
+    ],
+    "key_insight": "1坦/1補/3輸出下 25% 的玩家在任何時刻都無法組進隊伍。這不是配對系統的實作問題，是組成比與人口比的算術結果 — 換再好的 matchmaker 也解不掉",
+    "counterintuitive": "縮小隊伍反而更糟：1/1/2 把閒置輸出從 25% 推到 40%",
+    "zero_idle_condition": "f_r 正比於 n_r",
+    "zero_idle_verification": "f = [0.20, 0.20, 0.60]、n = [1, 1, 3] -> 三個角色使用率皆100%、隊伍數0.20P、無人閒置",
+    "time_of_day_caveat": "§2.2 是穩態算術，實際還受上線時間分布影響（同時在線的角色比例可能與整體人口比不同）-> 需要按時段模擬",
+    "steering_ref": "class-and-party.md §2"
+  },
+
+  "related_templates": [
+    "templates/simulation-specs/closed-loop-sensitivity.json"
+  ]
+}

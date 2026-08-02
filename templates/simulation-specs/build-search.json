@@ -1,0 +1,120 @@
+{
+  "_meta": {
+    "template_id": "sim-build-search",
+    "template_version": "1.0.0",
+    "display_name": "Build搜尋：trap與mandatory判定",
+    "steering_ref": "verification-policy.md §2.4",
+    "used_by_workflow": "Workflow 9：產出模擬規格交付 balance-tester",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "pick_rate_is_measurable": "HIGH",
+      "theta_reverse_derivation": "HIGH",
+      "phi_threshold": "UNVERIFIED",
+      "search_heuristic_bias_direction": "MEDIUM"
+    },
+    "calibration_required": [
+      "archetypes — 必須由設計者提供。缺這一項本模擬無法執行",
+      "phi — 建議看自家 pick rate 分布的間隙處而非用固定 0.95",
+      "acceptable_final_gap_D — 設計決定，用來反推 theta"
+    ]
+  },
+
+  "blocking_prerequisite": {
+    "requirement": "archetype 清單必須由設計者提供",
+    "why": "rel(i, A) 的計算需要 archetype。archetype 定義錯了，所有判定都失效",
+    "action_if_missing": "停止判定並說明原因。不要用推測的 archetype 產出看似量化的結論",
+    "steering_ref": "skill-trees.md §7, verification-policy.md §7"
+  },
+
+  "simulation": {
+    "id": "SIM-RPG-004",
+    "scenario": "build_search",
+    "purpose": "對每個archetype搜尋最優build，統計節點pick rate與邊際貢獻，判定trap與mandatory",
+    "frozen_params": {
+      "spec_version": "v0.3",
+      "tree_type": "layered_with_branch_threshold",
+      "total_nodes_S": 150,
+      "point_budget_B": 50,
+      "branch_threshold_R": 20,
+      "tree_depth_T": 10,
+      "per_layer_bonus_x": 0.2,
+      "respec_policy": "costly_but_affordable",
+      "theta": 0.868,
+      "theta_derivation": "[(1-0.2)^(1/10) * 1.2 - 1] / 0.2 = 0.868（D=20%, T=10, x=20%）",
+      "phi": 0.95,
+      "archetypes": [
+        { "id": "melee_burst", "objective": "DPS" },
+        { "id": "ranged_sustained", "objective": "DPS" },
+        { "id": "tank", "objective": "EHP" },
+        { "id": "aoe_clear", "objective": "清怪速度" }
+      ],
+      "search_strategy": "sampling_plus_local_search",
+      "samples_per_archetype": 200000
+    },
+    "sweep": {
+      "archetype": ["melee_burst", "ranged_sustained", "tank", "aoe_clear"]
+    },
+    "outputs": [
+      "pick_rate(node_i)",
+      "v(node_i, archetype_A)",
+      "rel(node_i, archetype_A)",
+      "optimal_over_median_build_output_ratio"
+    ],
+    "pass_criteria": [
+      "for every node: pick_rate <= 0.95",
+      "for every node: max over archetypes of rel >= 0.868",
+      "for every layer: argmax of v changes across at least 2 archetypes",
+      "optimal_over_median_build_output_ratio <= 1.45"
+    ],
+    "known_bias": "搜尋用抽樣＋局部搜尋而非窮舉。啟發式搜尋傾向高估直接數值節點、低估需要組合的節點。此外模擬通常高估需要操作技巧的節點",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md"
+  },
+
+  "interpretation": {
+    "mandatory": {
+      "test": "pick_rate(i) > phi",
+      "action_if_failed": "折進基礎能力並回收點數；或加入取捨讓它在某些 archetype 不再是最優",
+      "do_not": "不要保留它然後說「這是核心天賦」",
+      "cost_if_kept": "40選20、8個必選時決策空間從 C(40,20)=137,846,528,820 降到 C(32,12)=225,792,840，小 610.5 倍，且自由點數只有名目的 60%",
+      "steering_ref": "skill-trees.md §4"
+    },
+    "trap": {
+      "test": "max over A of rel(i, A) < theta",
+      "action_if_failed": "加強數值、改成情境型、或刪掉",
+      "theta_must_be_derived": "theta 由 D（可接受落差）、T（層數）、x（每層加成）反推，不要用固定的 0.8",
+      "why": "「theta 約 0.8」只在淺樹（T 約 5）且落差容忍 20% 時成立。T=10 時要 0.868，T=20 或 x=50% 時要 0.93 以上",
+      "steering_ref": "skill-trees.md §3.2"
+    },
+    "filler": {
+      "test": "對所有 A，rel(i, A) 的變異極小且都不接近 1",
+      "action": "讓節點在不同 archetype 的排序互換，而非單純加強（單純加強只會把 filler 變成新的 mandatory）",
+      "steering_ref": "skill-trees.md §4.4"
+    },
+    "layer_health": {
+      "criterion": "每一層的 argmax_i v(i, A) 會隨 A 改變",
+      "steering_ref": "skill-trees.md §4.4"
+    }
+  },
+
+  "search_strategy_trap": {
+    "statement": "搜尋策略決定結果",
+    "why_exhaustive_fails": "窮舉在 C(40,20) = 1.378e11 級別不可行",
+    "bias_direction": "貪心搜尋傾向高估直接數值節點、低估需要組合的節點",
+    "action": "標明偏誤方向；重要節點另做定向驗證",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md §6（搜尋方法與抽樣量）",
+    "steering_ref": "verification-policy.md §2.4"
+  },
+
+  "authoring_target_dependency": {
+    "note": "optimal_over_median_build_output_ratio 的通過標準取決於一個設計決定",
+    "if_authored_for_optimal_build": "trap 是嚴重問題（rel = 0.8 的玩家落後29%就會撞牆）",
+    "if_authored_for_median_build": "最優 build 會顯得過強（碾壓），但 trap 的懲罰較輕",
+    "requirement": "這是必須明確做出的選擇並寫進規格。不能兩者都不選然後假設它會自己平衡",
+    "steering_ref": "skill-trees.md §3.4"
+  },
+
+  "related_templates": [
+    "templates/skill-trees/branch-gated.json",
+    "templates/skill-trees/flat-point-pool.json"
+  ]
+}

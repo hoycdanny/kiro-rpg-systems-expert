@@ -1,0 +1,187 @@
+{
+  "_meta": {
+    "template_id": "sim-multiplayer-scaling",
+    "template_version": "1.0.0",
+    "display_name": "多人內容難度縮放（人數曲線單調性）",
+    "steering_ref": "verification-policy.md §2.7, class-and-party.md §4.3",
+    "used_by_workflow": "Workflow 7（職業與隊伍平衡診斷）、Workflow 9（模擬交付）",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "per_player_damage_share_1_over_N": "HIGH",
+      "at_least_one_succeeds_formula": "HIGH",
+      "one_over_N_squared_heuristic": "MEDIUM",
+      "target_clear_rate_band": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "target_clear_rate_band — 目標通關率是產品決策（UNVERIFIED）",
+      "per_player_mechanic_success_rate_s — 必須實測",
+      "hp_scaling_exponent_a — 設計選擇"
+    ]
+  },
+
+  "why_needed": {
+    "headline": "只把敵人HP線性放大會讓難度大幅下降，即使 TTK 不變",
+    "ttk_is_unchanged": "擊殺時間 = N*H / (N*d) = H/d — 看似正確",
+    "but": "難度來自「會不會失敗」而非「打多久」，而失敗機率被三個獨立因素同時降低",
+    "steering_ref": "class-and-party.md §4.1"
+  },
+
+  "three_independent_difficulty_reducers": [
+    {
+      "id": "a_damage_spread",
+      "statement": "每人承受的傷害正比於 1/N",
+      "derivation": "單體boss輸出 D 不變，透過仇恨轉移或隨機選目標攤在 N 人身上 -> 每人平均承受 D/N。玩家的生存資源（HP、治療、減傷）是每人各自的 -> 生存餘裕隨 N 線性上升",
+      "confidence": "HIGH"
+    },
+    {
+      "id": "b_at_least_one_succeeds",
+      "statement": "「至少一人成功」的機制幾乎不會失敗",
+      "formula": "1 - (1-s)^N",
+      "table_at_s_0_7": [
+        { "N": 1, "success_pct": 70.0 },
+        { "N": 2, "success_pct": 91.0 },
+        { "N": 3, "success_pct": 97.3 },
+        { "N": 5, "success_pct": 99.76 }
+      ],
+      "meaning": "單人時30%會失手的機制，5人時幾乎不可能失敗",
+      "confidence": "HIGH"
+    },
+    {
+      "id": "c_failure_condition_relaxed",
+      "statement": "失敗條件從「1人倒下」變成「全員倒下」",
+      "detail": "有復活機制時，個別失誤可被隊友補救",
+      "confidence": "HIGH"
+    }
+  ],
+
+  "combined_effect": {
+    "shorthand": "有效難度約以 1/N^2 下降",
+    "honest_caveat": "「約 1/N^2」是把 (a) 與 (b)/(c) 合起來的簡便說法。實際指數落在 1 到 2 之間，取決於遭遇戰的機制組成",
+    "confidence": "(a) 與 (b) 的算式 HIGH；「約 1/N^2」是啟發式簡化 MEDIUM — 實際值必須靠模擬或實測",
+    "steering_ref": "class-and-party.md §4.1"
+  },
+
+  "simulation": {
+    "id": "SIM-RPG-008",
+    "scenario": "multiplayer_scaling",
+    "purpose": "驗證通關率隨人數的曲線單調且落在目標區間，並驗證縮放修正未過度矯正",
+    "frozen_params": {
+      "spec_version": "v0.3",
+      "n_max": 5,
+      "boss_hp_base": 200000,
+      "hp_scaling_mode": "superlinear",
+      "hp_scaling_exponent_a": 1.15,
+      "boss_output_scaling_mode": "linear_with_N",
+      "per_player_mechanic_count": 1,
+      "per_player_mechanic_success_rate_s": 0.7,
+      "at_least_one_succeeds_mechanic_count": 2,
+      "revive_available": true,
+      "scaling_basis": "actual_player_count",
+      "target_clear_rate_band": [0.35, 0.55]
+    },
+    "sweep": {
+      "player_count": [1, 2, 3, 4, 5],
+      "scaling_basis": ["actual_player_count", "party_size_cap"],
+      "hp_scaling_exponent_a": [1.0, 1.15, 1.3]
+    },
+    "outputs": [
+      "clear_rate(player_count)",
+      "ttk_seconds(player_count)",
+      "damage_taken_per_player(player_count)",
+      "mechanic_failure_rate(player_count)"
+    ],
+    "pass_criteria": [
+      "clear_rate(player_count) is monotonic across player_count = 1..5",
+      "all clear_rate values in [0.35, 0.55]",
+      "damage_taken_per_player is approximately constant across player_count",
+      "with hp_scaling_exponent_a = 1.0: clear_rate must increase with player_count (baseline failure case must reproduce)"
+    ],
+    "known_bias": "模擬玩家操作完美 -> 高估 (b) 的成功率、低估 per-player 機制的失敗率。無位置與走位 -> 低估需要移動的機制難度",
+    "methodology_ref": "kiro-economy-balancing-expert/simulation-methodology.md"
+  },
+
+  "interpretation": {
+    "clear_rate_rises_with_N": {
+      "condition": "clear_rate 隨人數上升",
+      "diagnosis": "三個減難因素未被抵銷 — 這是只線性放大HP的典型結果",
+      "action": "加入「敵人輸出隨N縮放」抵銷 (a)，並加少量 per-player 機制抵銷 (b)/(c)"
+    },
+    "clear_rate_falls_with_N": {
+      "condition": "clear_rate 隨人數下降",
+      "diagnosis": "過度矯正 — 通常是 all-must-succeed 機制過多，或 hp_scaling_exponent_a 太大",
+      "action": "降低 a，或把 all-must-succeed 改成 per-player 機制"
+    },
+    "clear_rate_non_monotonic": {
+      "condition": "clear_rate 非單調",
+      "diagnosis": "某個人數點附近有機制門檻（例如需要剛好2人處理的機制）",
+      "action": "確認是刻意的還是意外。非單調曲線會讓玩家難以判斷該帶幾人"
+    },
+    "damage_per_player_not_constant": {
+      "condition": "damage_taken_per_player 隨人數變化",
+      "diagnosis": "boss 輸出未隨 N 縮放，所以每人承傷仍以 1/N 下降",
+      "action": "這是 (a) 未被修正的直接證據"
+    },
+    "baseline_must_reproduce": "把 hp_scaling_exponent_a 設為 1.0 時，clear_rate 必須隨人數上升。若基準失敗情境重現不出來，模型沒有正確建模三個減難因素，後續結果不可信"
+  },
+
+  "trap": {
+    "ttk_looks_correct": "只看 TTK 會誤判。線性放大HP時 TTK 完全不變（N·H/(N·d) = H/d），看起來正確 — 但難度來自失敗機率而非戰鬥長度，而失敗機率被三個獨立因素同時降低",
+    "perfect_play_bias": "模擬玩家操作完美會高估「至少一人成功」的成功率、低估 per-player 機制的失敗率，所以實測難度會比模擬更高",
+    "steering_ref": "class-and-party.md §4.1"
+  },
+
+  "four_correction_options": {
+    "note": "實務建議：用「敵人輸出隨N縮放」加「少量per-player機制」，避免只調HP",
+    "why": "單靠超線性HP會讓戰鬥拖長而不是變難",
+    "options": [
+      {
+        "id": "superlinear_hp",
+        "mechanism": "HP 正比於 N^a，a > 1 -> TTK 正比於 N^(a-1)",
+        "side_effect": "戰鬥變長，a 過大時人多反而更難湊人"
+      },
+      {
+        "id": "boss_output_scales_with_N",
+        "mechanism": "D 正比於 N -> 每人承受量恆定，抵銷 (a)",
+        "side_effect": "需要仇恨與治療模型跟著調",
+        "recommended": true
+      },
+      {
+        "id": "per_player_mechanic",
+        "mechanism": "每個人都必須各自處理某件事 -> (a) 與 (b) 同時失效",
+        "side_effect": "對人數少時可能過難，要分級",
+        "recommended": true,
+        "note": "少量使用"
+      },
+      {
+        "id": "all_must_succeed",
+        "mechanism": "成功率變 s^N（s=0.7, N=5 -> 16.8%）",
+        "side_effect": "過度矯正 — 人越多越難，只能極少量使用",
+        "recommended": false
+      }
+    ],
+    "confidence": "機制與算式 HIGH；組合建議 MEDIUM",
+    "steering_ref": "class-and-party.md §4.2"
+  },
+
+  "scaling_basis_tradeoff": {
+    "party_size_cap": {
+      "mechanism": "不論實際到場幾人，都按隊伍上限縮放",
+      "consequence": "缺人的隊伍會面對超出比例的難度 -> 玩家會嚴格要求滿人"
+    },
+    "actual_player_count": {
+      "mechanism": "按實際人數縮放",
+      "consequence": "玩家可能刻意減員以觸發更容易的版本",
+      "two_directions_to_verify": [
+        "若三個減難因素仍在，少人反而更難",
+        "若修正過度，少人反而更容易"
+      ],
+      "requirement": "兩個方向都要驗證"
+    },
+    "steering_ref": "class-and-party.md §4.3"
+  },
+
+  "related_templates": [
+    "templates/simulation-specs/class-content-matrix.json",
+    "templates/simulation-specs/closed-loop-sensitivity.json"
+  ]
+}

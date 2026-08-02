@@ -1,0 +1,188 @@
+{
+  "_meta": {
+    "template_id": "loot-geometric-rarity-r5",
+    "template_version": "1.0.0",
+    "display_name": "等比稀有度階梯（R = 5，五階）",
+    "steering_ref": "loot-and-rarity.md §2, §3",
+    "used_by_workflow": "Workflow 4：掉落表與稀有度階梯設計",
+    "checked_date": "2026-08-02",
+    "confidence": {
+      "geometric_distribution_math": "HIGH",
+      "quantile_ratios_independent_of_p": "HIGH",
+      "nested_table_division_trap": "HIGH",
+      "R_equals_5": "MEDIUM",
+      "player_tolerance_for_wait_time": "UNVERIFIED"
+    },
+    "calibration_required": [
+      "target_acquisition_hours_top_tier — 產品決策；玩家對等待時間的忍受度屬 UNVERIFIED",
+      "seconds_per_kill — 必須來自傷害公式的 N x 攻擊間隔",
+      "items_per_tier (M) — 直接除進特定物品的機率，見 nested_table_division_trap"
+    ]
+  },
+
+  "structure": {
+    "type": "nested",
+    "note": "先 roll 稀有度，再 roll 該稀有度內的物品",
+    "advantage": "稀有度階梯與物品池可獨立維護",
+    "trap": "設計者常常只看 P(稀有度) 就下結論，忘了除以 M。這是實務上最常見的掉落設計錯誤",
+    "alternative": "單層加權表 P(item_i) = w_i/sum(w)，機率直接可讀，但新增物品會稀釋所有既有物品的機率",
+    "steering_ref": "loot-and-rarity.md §1.1"
+  },
+
+  "parameters": {
+    "R": 5,
+    "tier_count": 5,
+    "weight_formula": "w_i = 1 / R^i（i 從 0 起）",
+    "seconds_per_kill": 20,
+    "items_per_tier": { "legendary": 20 }
+  },
+
+  "rarity_ladder": {
+    "weight_sum": 1.2496,
+    "note": "機率 = 權重 / 1.2496",
+    "tiers": [
+      { "tier": "Common", "i": 0, "weight": 1, "probability_pct": 80.03, "expected_kills": 1.25, "expected_time": "25 s" },
+      { "tier": "Uncommon", "i": 1, "weight": 0.2, "probability_pct": 16.01, "expected_kills": 6.25, "expected_time": "2.1 min" },
+      { "tier": "Rare", "i": 2, "weight": 0.04, "probability_pct": 3.201, "expected_kills": 31.2, "expected_time": "10.4 min" },
+      { "tier": "Epic", "i": 3, "weight": 0.008, "probability_pct": 0.6402, "expected_kills": 156, "expected_time": "52 min" },
+      { "tier": "Legendary", "i": 4, "weight": 0.0016, "probability_pct": 0.128, "expected_kills": 781, "expected_time": "4.34 h" }
+    ],
+    "verification": "0.0016 / 1.2496 = 0.00128041 = 0.1280%；1/0.00128041 = 781.0；781 x 20 s = 15,620 s = 4.34 h",
+    "steering_ref": "loot-and-rarity.md §3.1"
+  },
+
+  "R_sensitivity": {
+    "note": "R 是高槓桿參數，改動的效果是複利的。要刻意選，不要當成隨手填的數字",
+    "setup": "五階，正規化後的最高階",
+    "rows": [
+      { "R": 4, "top_tier_probability_pct": 0.2933, "expected_kills": 341 },
+      { "R": 5, "top_tier_probability_pct": 0.128, "expected_kills": 781 },
+      { "R": 6, "top_tier_probability_pct": 0.0643, "expected_kills": 1555 }
+    ],
+    "conclusion": "R 從 4 改到 6，最高階的期望時間變成 4.56 倍",
+    "total_rarity_span": "R^(tier_count - 1)",
+    "span_examples": [
+      { "tiers": 5, "R": 5, "span": 625 },
+      { "tiers": 6, "R": 5, "span": 3125 },
+      { "tiers": 5, "R": 8, "span": 4096 }
+    ],
+    "how_to_pick": "先決定「最高階的目標取得時間」，再回推 R。不要先選階數與 R 再看結果",
+    "practical_method": "直接用 p_top = t / E_target，再把權重表湊出這個 p_top",
+    "steering_ref": "loot-and-rarity.md §3.1, §3.2"
+  },
+
+  "distribution": {
+    "note": "期望值不是玩家體驗，分布才是。任何掉落規格都必須附分位數",
+    "formulas": {
+      "expected_kills": "E[X] = 1/p",
+      "expected_time": "E[time] = t/p",
+      "tail_probability": "P(X > n) = (1 - p)^n",
+      "quantile": "n_q = ln(1 - q)/ln(1 - p)",
+      "reverse_for_p": "p = t / E_target_time"
+    },
+    "quantile_ratios": {
+      "critical_property": "p 很小時 n_q / E[X] 約等於 -ln(1 - q)，與 p 完全無關",
+      "consequence": "不管掉率是 1%、0.1% 還是 0.001%，都有 10% 的玩家要花超過 2.303 倍的期望時間。調掉率不會改善尾端的形狀，只會平移它",
+      "ratios": [
+        { "q": 0.5, "ratio": 0.693, "label": "中位數" },
+        { "q": 0.9, "ratio": 2.303, "label": "P90" },
+        { "q": 0.99, "ratio": 4.605, "label": "P99" },
+        { "q": 0.999, "ratio": 6.908, "label": "P99.9" }
+      ],
+      "steering_ref": "loot-and-rarity.md §2.2"
+    },
+    "legendary_tier_worked": {
+      "p": 0.00128041,
+      "seconds_per_kill": 20,
+      "expected": { "kills": 781, "hours": 4.34 },
+      "median": { "hours": 3.01, "computed": "0.693 x 4.34" },
+      "p90": { "hours": 10.0, "computed": "2.303 x 4.34" },
+      "p99": { "hours": 20.0, "computed": "4.605 x 4.34" }
+    },
+    "how_many_players_hit_k_times_expected": {
+      "formula": "P(X > k/p) = (1-p)^(k/p) 約等於 e^(-k)",
+      "rows": [
+        { "k": 2, "share_pct": 13.5, "as_odds": "約每 7 人 1 個" },
+        { "k": 3, "share_pct": 4.98, "as_odds": "約每 20 人 1 個" },
+        { "k": 4, "share_pct": 1.83, "as_odds": "約每 55 人 1 個" },
+        { "k": 5, "share_pct": 0.67, "as_odds": "約每 150 人 1 個" }
+      ],
+      "key_insight": "「我打了三倍期望次數還是沒掉，這一定是bug」在數學上是每20個玩家就有1個會遇到的正常結果",
+      "three_operational_consequences": [
+        "社群一定會出現「掉率是不是被改了」的指控，而且指控者的觀測是真的。準備好機制（保底、可查詢的計數器）或說明，而不是等事後解釋機率",
+        "不要用期望值 authoring 難度（見 authoring_against_p90）",
+        "客服／營運要能查單一玩家的實際擊殺數，否則無法區分「運氣差」與「真的有bug」"
+      ]
+    }
+  },
+
+  "nested_table_division_trap": {
+    "severity": "實務上最常見的掉落設計錯誤",
+    "formula": "P(特定物品) = P(稀有度) / M",
+    "worked_example": {
+      "tier_probability_pct": 0.128,
+      "items_in_tier": 20,
+      "specific_item_probability_pct": 0.0064,
+      "expected_kills": 15625,
+      "seconds_per_kill": 20,
+      "expected_hours": 86.8,
+      "p90_hours": 200,
+      "p99_hours": 400
+    },
+    "the_gap": "設計者看到的是「傳說裝掉率0.128%，4.3小時」，玩家體驗到的是「我想要的那把劍要86.8小時，運氣差要200小時」",
+    "three_fixes": [
+      { "id": "shrink_pool", "action": "縮小每階的物品池", "effect": "M 直接除進去，M 減半時間減半" },
+      { "id": "targeted_acquisition", "action": "加入定向機制（特定敵人只掉特定物品、可用貨幣兌換指定物品）" },
+      { "id": "duplicate_conversion", "action": "重複轉換 — 把「沒有掉」變成「進度累積」", "see": "templates/loot-tables/pity-protected.json" }
+    ],
+    "mandatory_spec_requirement": "任何巢狀掉落表的規格都必須列出特定物品的機率與時間，不只列稀有度層",
+    "steering_ref": "loot-and-rarity.md §3.3"
+  },
+
+  "multiple_rolls_per_kill": {
+    "formula": "P(至少一次) = 1 - (1 - p)^N",
+    "warning": "不等於 N * p",
+    "example": "p = 0.05, N = 5 -> 1 - 0.95^5 = 0.2262，而非 0.25",
+    "rule": "低機率時差異小，高機率時差異大 — 不要用加法近似",
+    "steering_ref": "loot-and-rarity.md §1.2"
+  },
+
+  "rarity_vs_power": {
+    "rule": "稀有度是等比的（五階R=5是625倍），強度不能等比跟上",
+    "why": "若 Legendary 比 Common 強20倍，遊戲就變成「沒有 Legendary 無法進行」，而長尾會變成硬牆 — 10%的玩家在2.3倍時間處被卡住",
+    "recommended": "稀有度提供的是「更適合這個build」而不是「純粹更強」，或至少讓純強度步長遠小於稀有度步長",
+    "tradeoff": "前者（詞綴品質／組合的差異）能讓高稀有度有價值而不必然；後者（線性小步長）簡單但高階物品的吸引力較低",
+    "exception": "若刻意要「畢業裝」概念，等比強度是可行的，但必須配合定向取得或保底讓長尾有界",
+    "confidence": "MEDIUM（設計慣例判斷）",
+    "steering_ref": "loot-and-rarity.md §4.1"
+  },
+
+  "authoring_against_p90": {
+    "note": "這是從長尾直接推導出來的設計規則，不是慣例",
+    "derivation": "任何掉落機制下都有約10%玩家在2.303倍期望時間處還沒取得",
+    "rule": "若某段內容假設玩家已持有 X，而 X 的期望取得時間是 E，則有 10% 的玩家在 2.3E 時才拿到 X。所以內容難度要在「沒有 X」的情況下仍可通過（可能較慢／較難），或 X 的取得要保底在可接受的時間內",
+    "corollary": "若內容硬性要求 X，就必須有保底",
+    "steering_ref": "loot-and-rarity.md §4.2"
+  },
+
+  "required_damping": {
+    "over_level_decay": {
+      "requirement": "掉落必須套用越級遞減",
+      "why": "高等級玩家秒殺低等級怪取得全額掉落，是閉環指數成長的加速器（擊殺時間趨近0而獎勵不變）",
+      "note": "掉落與XP兩條線都要有等級差遞減",
+      "steering_ref": "loot-and-rarity.md §1.3, stat-and-level-curves.md §3.5"
+    }
+  },
+
+  "handoff_simulation": "templates/simulation-specs/drop-time-distribution.json",
+
+  "red_flags_to_check": [
+    "規格只列稀有度層的機率，沒有列特定物品層（§3.3）— 最常見的錯誤",
+    "只給期望值，沒給 P90/P99（§2.2）",
+    "用次數而非時間單位描述（§2.3）",
+    "無保底機制（§5.2：保底幾乎是免費的，沒做通常不是取捨而是漏做）",
+    "強度階跟著稀有階等比放大（§4.1）",
+    "無越級掉落遞減（§1.3）",
+    "多次 roll 用 N*p 近似（§1.2）"
+  ]
+}
